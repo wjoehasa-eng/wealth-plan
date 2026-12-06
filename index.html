@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  입주 자금관리 — 설치형 웹앱(PWA) v4.7.5
+  입주 자금관리 — 설치형 웹앱(PWA) v4.7.6
   · 이 파일에는 어떤 개인 정보도 들어 있지 않습니다. (모든 값 0, 목록 비어 있음)
   · 데이터는 ① 이 기기 브라우저(localStorage) ② 본인 구글 시트(Apps Script)에만 저장됩니다.
   · 처음 사용: 화면 오른쪽 위 ⚙ → '기본 값' 입력, 또는 '구글 시트 연결'에서
@@ -70,6 +70,11 @@
   · v4.7.5: 토스 스타일 화면을 미리보기(toss/)에서 이 기본 주소의 화면으로 승격. 계산·기능·저장 방식은
         v4.7.4와 같고, 화면만 토스 디자인(캔버스 #F2F4F6 · 카드 흰색 · 블루 #3182F6)으로 바뀌었다.
         미리보기용 toss/ 폴더와 그 주소는 없앴다(기존 폰에 설치된 앱은 서비스 워커가 자동 갱신).
+  · v4.7.6: 주식 탭의 한 칸('도미노 앱에 뜨는 총액')에 평가금+목표수익이 자동으로 채워지고, 저장하면 그 값이
+        목표 수익(stockTargetProfit·stockProfitSim)을 조용히 덮어쓰던 문제를 고쳤다.
+        이제 ① 보유 주식 평가금 / ② 목표 추가 수익 두 칸으로 나눠 저장하고, ①은 평가금만 보여 준다.
+        종목을 넣어 둔 경우 ①은 종목 합계(읽기 전용)로 자동 계산된다. 설정의 '기본 값 저장'도 같은 두 칸이며
+        저장해도 목표 수익을 덮어쓰지 않는다(시뮬레이터 값만 초기화). 주식 자산 KPI는 종목이 없어도 항상 보인다.
 -->
 <html lang="ko">
 <head>
@@ -662,6 +667,8 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
   letter-spacing:-.5px;transition:border-color .15s,background .15s,box-shadow .15s
 }
 .stock-total input:focus{outline:none;border-color:var(--accent);background:var(--card);box-shadow:0 0 0 3px rgba(49,130,246,.12)}
+.stock-total input.ro{background:var(--line2);color:var(--ink2);cursor:default}
+.stock-total input.ro:focus{box-shadow:none;border-color:transparent;background:var(--line2)}
 /* 개인대출 칩·요약 */
 .chips{display:flex;flex-wrap:wrap;gap:7px}
 .chip{
@@ -872,7 +879,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
           <div class="sim-foot"><span>0</span><span id="simMonthlyHint"></span><span id="simMonthlyMax">1,000만</span></div>
         </div>
         <div class="sim-row">
-          <div class="sim-head"><label for="simProfit">주식 자산 (평가+수익+배당)<span class="sim-lock-ico" id="lockico-simProfit" aria-hidden="true">🔒</span></label><output id="simProfitOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
+          <div class="sim-head"><label for="simProfit">주식 자산 (평가금 + 목표 수익)<span class="sim-lock-ico" id="lockico-simProfit" aria-hidden="true">🔒</span></label><output id="simProfitOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
           <div class="sim-slide"><input type="range" id="simProfit" min="0" max="500000000" step="1000000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simProfit" aria-hidden="true"></span></div>
           <div class="sim-foot"><span id="simProfitMin">0</span><span id="simProfitNote"></span><span id="simProfitMax">5억</span></div>
         </div>
@@ -1052,11 +1059,13 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
     <div class="kpis" id="stockKpis"></div>
 
     <div class="card">
-      <div class="card-head"><h2>주식 자산 (도미노 총액)</h2><span class="hint">평가 + 실현 + 배당</span></div>
+      <div class="card-head"><h2>주식 자산</h2><span class="hint">평가금 + 목표 수익</span></div>
       <div class="stock-total">
-        <label for="stAssetTotal">도미노 앱에 뜨는 총액</label>
-        <input id="stAssetTotal" class="money" inputmode="numeric" placeholder="0">
-        <button class="btn primary" id="btnSaveStockTotal">이 금액으로 저장</button>
+        <label for="stAssetValue">① 보유 주식 평가금 (도미노 앱에 뜨는 총액)</label>
+        <input id="stAssetValue" class="money" inputmode="numeric" placeholder="0">
+        <label for="stAssetProfit" style="margin-top:4px">② 목표 추가 수익 (주식 자산에 더할 몫)</label>
+        <input id="stAssetProfit" class="money" inputmode="numeric" placeholder="0">
+        <button class="btn primary" id="btnSaveStockTotal">저장</button>
       </div>
       <div class="note" id="stAssetNote" style="margin-top:8px"></div>
     </div>
@@ -1071,7 +1080,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
         <div><label>비고</label><input id="stMemo" placeholder="선택"></div>
         <div class="full btn-row"><button class="btn ghost" id="stCancel">취소</button><button class="btn primary" id="stSave">저장</button></div>
       </div>
-      <div class="note" style="margin-top:10px">종목을 넣으면 평가금이 <b>주식 자산</b>에 합산됩니다. 위 칸에 <b>도미노 총액</b>을 넣으면 그 금액을 그대로 씁니다(둘 중 하나만 쓰면 됩니다).</div>
+      <div class="note" style="margin-top:10px">종목을 넣으면 평가금이 <b>주식 자산</b>에 합산되고 ①은 종목 합계로 자동 계산됩니다. 종목을 넣지 않았다면 위 ①에 <b>도미노 총액</b>을 넣으세요(둘 중 하나만 쓰면 됩니다).</div>
     </div>
   </section>
 </main>
@@ -1101,7 +1110,8 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
         <div><label>신규·승계 주담대</label><input id="cfNewLoan" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>취득세·등기비</label><input id="cfAcqTax" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>중도금 후불이자</label><input id="cfDeferInt" class="money" inputmode="numeric" placeholder="0"></div>
-        <div><label>주식 자산 (도미노 총액)</label><input id="cfStockTarget" class="money" inputmode="numeric" placeholder="0"></div>
+        <div><label>주식 평가금 (도미노 총액)</label><input id="cfStockValue" class="money" inputmode="numeric" placeholder="0"></div>
+        <div><label>목표 추가 수익</label><input id="cfStockProfit" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>예상 월평균 투입</label><input id="cfMonthly" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>개인 추가 대출 — 시뮬 추가분</label><input id="cfExtraLoan" class="money" inputmode="numeric" placeholder="0"></div>
         <div class="full btn-row"><button class="btn primary" id="btnSaveSettings">기본 값 저장</button></div>
@@ -1196,7 +1206,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
     </div>
 
     <div class="sec" style="text-align:center">
-      <div class="note">입주 자금관리 v4.7.5 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
+      <div class="note">입주 자금관리 v4.7.6 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
     </div>
   </div>
 </div>
@@ -1211,7 +1221,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 /* ----------------------------------------------------------- 유틸 */
 var LS_STATE='wealthplan.state.v1', LS_URL='wealthplan.sheetUrl.v1';
 var LS_PREV='wealthplan.prevState.v1';   // 덮어쓰기 직전 상태(한 단계 되돌리기)
-var APP_VERSION='4.7.5';
+var APP_VERSION='4.7.6';
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function num(v){
@@ -1878,7 +1888,7 @@ function renderStructure(c){
   if(c.personalHouse>0 && c.extraLoan>0){
     h.push('<div class="srow small"><span class="sk">'+esc('목록 입주용 '+fmtWon(c.personalHouse)+' ('+c.personalHouseCount+'건) + 시뮬레이터 '+fmtWon(c.extraLoan))+'</span></div>');
   }
-  h.push(srowHtml('주식 자산 (평가+수익+배당)', fmtWon(c.stockValue+c.stockProfit)));
+  h.push(srowHtml('주식 자산 (평가금 + 목표 수익)', fmtWon(c.stockValue+c.stockProfit)));
   h.push(srowHtml('월급 누적'+(c.monthly>0?(' ('+Math.round(c.months)+'개월 × '+fmtShort(c.monthly)+')'):''), '+'+fmtWon(c.future)));
   h.push(srowHtml('확보 재원 합계', fmtWon(c.sources), 'total'));
   if(c.personalSeparate>0){
@@ -2148,7 +2158,7 @@ function renderPhaseCash(){
     h.push(dvRow('앞으로 낼 현금 합계', fmtWon(p.needSide)));
     h.push(dvRow('모을 돈 (월급 + '+moneyLabel+(p.cashSpare>0?' + 전세금 남는 돈':'')+')', fmtWon(p.moneySide)));
     h.push(dvRow('최종 '+(short>0?'부족':'여유'), fmtWon(Math.abs(short))));
-    h.push('<div class="n">· 주식 자산 안분 · 평가 '+fmtWon(c.stockValue)+' + 수익·배당 '+fmtWon(c.stockProfit)+'</div>');
+    h.push('<div class="n">· 주식 자산 안분 · 평가금 '+fmtWon(c.stockValue)+' + 목표 수익 '+fmtWon(c.stockProfit)+'</div>');
     if(Math.abs(p.bridgeDiff)>=1) h.push(dvRow('그 밖의 차이 (목표·일정 입력 차이)', fmtWon(p.bridgeDiff)));
     h.push('<div class="n">①과 ②는 각 시점의 상태입니다. 최종 부족·여유는 위쪽 <b>최종 부족분</b>과 같은 금액입니다.</div>');
     h.push('</div></details>');
@@ -2335,10 +2345,12 @@ function renderDebt(c){
     : '';
 }
 
-/* v4.6: 주식 탭 — 도미노 총액 한 칸 저장 */
+/* v4.8: 주식 탭 — 두 칸(평가금·목표 수익) 저장 */
 if($('#btnSaveStockTotal')) $('#btnSaveStockTotal').addEventListener('click',function(){
-  setStockAssetTotal(num($('#stAssetTotal').value));
-  commit(); toast('주식 자산을 저장했습니다');
+  var hold=num($('#stAssetValue').value), profit=num($('#stAssetProfit').value);
+  setStockValues(hold, profit);
+  commit();
+  toast('주식 평가금 '+fmtWon(stockValueNow())+' · 목표 수익 '+fmtWon(simProfit())+'으로 저장했습니다');
 });
 
 /* ----------------------------------------------------------- 렌더: 대출 */
@@ -2406,45 +2418,55 @@ $('#btnLoanProj').addEventListener('click',function(){
 });
 
 /* ----------------------------------------------------------- 렌더: 주식 */
-/* v4.6: 주식 평가금 + 목표 수익 → '주식 자산' 한 값으로.
- *   주식 자산 = stockValue(도미노 총액) + simProfit(추가 예상, 시뮬레이터 슬라이더)
- *   데이터는 그대로 (설정 stockValue·stockTargetProfit, 시뮬 stockProfitSim, 주식포트폴리오 탭) */
+/* v4.8: 주식 탭 — '보유 평가금'과 '목표 추가 수익'을 두 칸으로 나눠 저장.
+ *   예전에는 한 칸(도미노 총액)에 평가금+목표수익이 자동으로 채워져, 저장하면 그 값이
+ *   목표 수익(stockTargetProfit·stockProfitSim)을 조용히 덮어썼다. 이제 저장은 두 값을 따로 쓴다.
+ *   주식 자산 = stockValueNow()(평가금) + simProfit()(목표 수익) */
 function stockAssetTotal(){ return stockValueNow()+simProfit(); }
-function setStockAssetTotal(total){
-  var t=Math.max(0,num(total));
-  var hold=stockTotals().value;
-  if(state.stocks.length>0){                      // 종목을 넣어 둔 경우: 총액 − 보유 평가금 = 추가 예상
-    state.settings.stockProfitSim=Math.max(0,t-hold);
-    state.settings.stockTargetProfit=Math.max(0,t-hold);
-  }else{
-    state.settings.stockValue=t;                  // 도미노 앱의 평가+실현+배당 총액
-    state.settings.stockProfitSim=0;
-    state.settings.stockTargetProfit=0;
-  }
+function setStockValues(hold, profit){
+  var h=Math.max(0,num(hold)), p=Math.max(0,num(profit));
+  state.settings.stockValue=h;              // 종목 목록이 없을 때 쓰는 평가금(도미노 앱 총액)
+  state.settings.stockTargetProfit=p;       // 목표 추가 수익
+  state.settings.stockProfitSim=p;          // 요약 KPI·시뮬레이터 슬라이더도 같은 값을 보도록
 }
 function renderStocks(){
   var t=stockTotals();
   var now=stockValueNow(), extra=simProfit(), total=now+extra;
   var profitPct=t.cost>0?t.profit/t.cost*100:0;
-  /* 종목을 넣어 둔 경우에만 종목별 지표를 보여 준다(한 칸 입력만 쓰는 경우 화면을 비운다) */
-  var kpis=t.count?[
-    {k:'주식 자산', v:fmtWon(total), d:'도미노 총액 기준', accent:true},
-    {k:'매수 원가', v:fmtWon(t.cost), d:t.count+'종목'},
-    {k:'평가 손익', v:(t.profit>=0?'+':'')+fmtWon(t.profit), d:(t.profit>=0?'+':'')+round1(profitPct)+'%', cls:t.profit>=0?'pos':'neg'}
-  ]:[];
+  /* 주식 자산 합계는 항상 보여 주고, 종목을 넣어 둔 경우에만 원가·손익을 더 보여 준다 */
+  var kpis=[{k:'주식 자산', v:fmtWon(total), d:'평가금 + 목표 수익', accent:true}];
+  if(t.count){
+    kpis.push({k:'매수 원가', v:fmtWon(t.cost), d:t.count+'종목'});
+    kpis.push({k:'평가 손익', v:(t.profit>=0?'+':'')+fmtWon(t.profit), d:(t.profit>=0?'+':'')+round1(profitPct)+'%', cls:t.profit>=0?'pos':'neg'});
+  }
   $('#stockKpis').innerHTML=kpis.map(function(k){
     return '<div class="kpi'+(k.accent?' accent':'')+'"><div class="k">'+k.k+'</div><div class="v '+(k.cls||'')+'" title="'+esc(k.v)+'">'+esc(k.v)+'</div><div class="d">'+esc(k.d)+'</div></div>';
   }).join('');
 
-  var inp=$('#stAssetTotal');
-  if(inp && document.activeElement!==inp) inp.value=total?comma(total):'';
+  var vInp=$('#stAssetValue');
+  if(vInp){
+    if(t.count>0){                             // 종목을 넣어 두면 목록 합계가 우선
+      vInp.value=comma(t.value);
+      vInp.readOnly=true;
+      vInp.classList.add('ro');
+      vInp.setAttribute('aria-readonly','true');
+    }else{
+      vInp.readOnly=false;
+      vInp.classList.remove('ro');
+      vInp.removeAttribute('aria-readonly');
+      if(document.activeElement!==vInp) vInp.value=num(state.settings.stockValue)?comma(num(state.settings.stockValue)):'';
+    }
+  }
+  var pInp=$('#stAssetProfit');
+  if(pInp && document.activeElement!==pInp) pInp.value=simProfit()?comma(simProfit()):'';
   var sn=$('#stAssetNote');
-  if(sn) sn.innerHTML='도미노 앱에 뜨는 <b>평가+실현+배당 합계</b>를 그대로 넣으세요. '+
-    (t.count?('보유 종목 평가금 '+fmtWon(t.value)+'이 기준입니다. '):'')+
-    '요약·시뮬 탭의 <b>주식 자산</b> 슬라이더와 같은 금액입니다.';
+  if(sn) sn.innerHTML=(t.count
+    ? '보유 종목 <b>'+t.count+'종목</b>의 평가금 <b>'+fmtWon(t.value)+'</b>이 기준입니다(목록을 고치면 자동으로 바뀝니다). '
+    : '도미노 앱에 뜨는 <b>평가+실현+배당 합계</b>를 ①에 그대로 넣으세요. ')+
+    '② 목표 추가 수익은 요약·시뮬의 <b>주식 자산</b>에 더해집니다 — 지금 <b>주식 자산 '+fmtWon(total)+'</b> (평가금 '+fmtWon(now)+' + 목표 수익 '+fmtWon(extra)+').';
 
   var el=$('#stockList');
-  if(!t.count){ el.innerHTML='<div class="empty">종목을 하나씩 넣지 않아도 됩니다. 위 칸에 도미노 총액만 넣으면 요약 탭에 바로 반영됩니다.</div>'; return; }
+  if(!t.count){ el.innerHTML='<div class="empty">종목을 하나씩 넣지 않아도 됩니다. 위 ①에 도미노 총액만 넣으면 요약 탭에 바로 반영됩니다.</div>'; return; }
   el.innerHTML=state.stocks.map(function(r){
     var p=(r.currentPrice==null?num(r.avgPrice):num(r.currentPrice));
     var val=num(r.qty)*p, cost=num(r.qty)*num(r.avgPrice), pl=val-cost;
@@ -3062,7 +3084,8 @@ function openSettings(){
   $('#cfDate').value=s.moveInDate||'';
   $('#cfDeposit').value=num(s.expectedDeposit)?comma(s.expectedDeposit):'';
   $('#cfLoan').value=num(s.loanBalance)?comma(s.loanBalance):'';
-  $('#cfStockTarget').value=stockAssetTotal()?comma(stockAssetTotal()):'';
+  $('#cfStockValue').value=stockValueNow()?comma(stockValueNow()):'';
+  $('#cfStockProfit').value=simProfit()?comma(simProfit()):'';
   $('#cfMonthly').value=num(s.monthlyInvest)?comma(s.monthlyInvest):'';
   $('#cfNewLoan').value=num(s.newLoanAtMoveIn)?comma(s.newLoanAtMoveIn):'';
   $('#cfAcqTax').value=num(s.acquisitionTax)?comma(s.acquisitionTax):'';
@@ -3091,7 +3114,9 @@ $('#btnSaveSettings').addEventListener('click',function(){
   s.moveInDate=$('#cfDate').value||'';
   s.expectedDeposit=num($('#cfDeposit').value);
   s.loanBalance=num($('#cfLoan').value);
-  setStockAssetTotal(num($('#cfStockTarget').value));
+  s.stockValue=num($('#cfStockValue').value);
+  s.stockTargetProfit=num($('#cfStockProfit').value);
+  s.stockProfitSim=null;            // 시뮬레이터 값은 기본값 저장 때 초기화(월 투입과 같은 규칙)
   s.monthlyInvest=num($('#cfMonthly').value);
   s.monthlyInvestSim=null;
   s.newLoanAtMoveIn=num($('#cfNewLoan').value);
