@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  입주 자금관리 — 설치형 웹앱(PWA) v4.7.6
+  입주 자금관리 — 설치형 웹앱(PWA) v4.8.0
   · 이 파일에는 어떤 개인 정보도 들어 있지 않습니다. (모든 값 0, 목록 비어 있음)
   · 데이터는 ① 이 기기 브라우저(localStorage) ② 본인 구글 시트(Apps Script)에만 저장됩니다.
   · 처음 사용: 화면 오른쪽 위 ⚙ → '기본 값' 입력, 또는 '구글 시트 연결'에서
@@ -75,6 +75,13 @@
         이제 ① 보유 주식 평가금 / ② 목표 추가 수익 두 칸으로 나눠 저장하고, ①은 평가금만 보여 준다.
         종목을 넣어 둔 경우 ①은 종목 합계(읽기 전용)로 자동 계산된다. 설정의 '기본 값 저장'도 같은 두 칸이며
         저장해도 목표 수익을 덮어쓰지 않는다(시뮬레이터 값만 초기화). 주식 자산 KPI는 종목이 없어도 항상 보인다.
+  · v4.8.0: ① 주식 자산 직접 입력 시 평가금 이중 합산 버그 수정 및 하락장(0원~) 시뮬레이션 지원.
+        ② 신규·승계 주담대 시뮬값(newLoanAtMoveInSim) 분리로 초기값 버튼 4개 항목 일관 복원.
+        ③ 시기별 현금(phaseCashPlan)에서 입주 당일/날짜 미정 현금 자납 일정 누락 수정 · 자금 구조 일정 합계 비교 기준 개선.
+        ④ 설정 모달·동기화의 window.confirm 5곳을 모바일 PWA 호환 커스텀 확인 바텀시트로 전면 교체.
+        ⑤ 대출상환·주식 목록 수정(✎) 기능 및 과거 날짜 입력 시 직전 잔액 보정, 설정 창 종목 보유 시 주식 평가금 읽기 전용 처리.
+        ⑥ 시뮬레이터·가상 시소 단일 카드(세그먼트 탭) 통합, 자금 구조 기본 접힘, 대출현황 중복 KPI 제거.
+        ⑦ 워터폴 차트 폰트 확대·부족 구간 빗금 시각화, 잠금 UI 경량화, 히어로 진행바 상태 색상, PC 탭바 하단 비침 방지.
 -->
 <html lang="ko">
 <head>
@@ -305,7 +312,9 @@ main{max-width:520px;margin:0 auto;padding:8px 16px 32px}
 .gap-card.idle .gap-value{font-size:20px;opacity:.85;letter-spacing:-.4px}
 .gap-sub{font-size:13px;font-weight:600;color:rgba(255,255,255,.82);margin-top:6px;line-height:1.45;word-break:keep-all;text-wrap:balance}
 .meter{position:relative;height:8px;border-radius:99px;background:rgba(255,255,255,.26);margin-top:18px;overflow:hidden;z-index:1}
-.meter-fill{height:100%;border-radius:99px;background:#fff;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.meter-fill{height:100%;border-radius:99px;background:#4CE39E;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.meter-fill.warn{background:#FFE066}
+.meter-fill.bad{background:#fff}
 .meter-row{display:flex;justify-content:space-between;gap:10px;font-size:12px;font-weight:600;margin-top:8px;color:rgba(255,255,255,.8);position:relative;z-index:1}
 .meter-row span:last-child{text-align:right}
 
@@ -461,12 +470,25 @@ input[type=range]::-moz-range-thumb{
 .sim-veil.hidden{display:none!important}
 .sim-row.locked input[type=range]{opacity:.62;filter:grayscale(.3)}
 .sim-row.locked .sim-head output{color:var(--sub)}
-.sim-lock-ico{font-size:9px;margin-left:4px;vertical-align:1px;opacity:.75}
+.sim-lock-ico{display:none!important}
 .sim-lock-note{
-  font-size:12px;color:var(--warn);font-weight:600;margin:0 0 18px;line-height:1.6;
-  background:var(--warn-soft);border-radius:12px;padding:11px 13px;word-break:keep-all
+  font-size:12px;color:var(--sub);font-weight:600;margin:0 0 14px;line-height:1.5;
+  background:transparent;border-radius:0;padding:0;word-break:keep-all
 }
-.sim-lock-note.open{color:var(--ok);background:var(--ok-soft)}
+.sim-lock-note.open{color:var(--accent);background:transparent}
+.seg-tabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;
+  background:var(--line2);border-radius:12px;padding:4px;margin-bottom:14px
+}
+.seg-tabs button{
+  border:0;background:transparent;color:var(--sub);border-radius:9px;
+  padding:9px 8px;font-size:13px;font-weight:700;letter-spacing:-.2px;
+  transition:background .15s,color .15s,box-shadow .15s
+}
+.seg-tabs button.active{
+  background:var(--card);color:var(--ink);
+  box-shadow:0 1px 4px rgba(25,31,40,.08)
+}
 .sim-lock-note b{font-weight:800}
 #btnSimLock.on{background:var(--accent);color:#fff}
 .sim-result{
@@ -515,7 +537,9 @@ body.edit-mode .row{
 }
 body.edit-mode .row .del{color:var(--bad);background:var(--bad-soft)}
 body.edit-mode .row .del[data-pl-edit]{color:var(--accent);background:var(--card)}
-body.edit-mode .row .del[data-sc-edit]{color:var(--accent);background:var(--card)}
+body.edit-mode .row .del[data-sc-edit],
+body.edit-mode .row .del[data-ln-edit],
+body.edit-mode .row .del[data-st-edit]{color:var(--accent);background:var(--card)}
 body.edit-mode .row .pill[data-sc-toggle]{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 40%,transparent);cursor:pointer}
 
 .edit-toggle{
@@ -549,6 +573,8 @@ body.edit-mode .row .pill[data-sc-toggle]{box-shadow:inset 0 0 0 1.5px color-mix
   box-shadow:0 0 0 3px rgba(49,130,246,.12)
 }
 .form select{padding-right:10px}
+.form input.ro{background:var(--line2);color:var(--sub);cursor:default}
+.form input.ro:focus{border-color:transparent;box-shadow:none;background:var(--line2)}
 .btn{
   border:0;background:var(--line2);color:var(--ink);border-radius:14px;padding:14px;font-weight:700;
   font-size:15px;letter-spacing:-.3px;min-height:50px;transition:transform .12s,opacity .12s
@@ -589,6 +615,10 @@ body.edit-mode .row .pill[data-sc-toggle]{box-shadow:inset 0 0 0 1.5px color-mix
     box-shadow:0 12px 32px rgba(25,31,40,.14)
   }
   body{padding-bottom:132px}
+  body::after{
+    content:'';position:fixed;left:0;right:0;bottom:0;height:94px;z-index:25;pointer-events:none;
+    background:linear-gradient(to top,var(--bg) 36%,color-mix(in srgb,var(--bg) 0%,transparent) 100%)
+  }
 }
 
 /* ---------------------------------------------------------------- 바텀시트 */
@@ -769,15 +799,20 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 .ss-veil.hidden{display:none!important}
 .ss-row.locked input[type=range]{opacity:.62;filter:grayscale(.3)}
 .ss-row.locked .ss-head output,.ss-row.locked .ss-head label{color:var(--sub)}
-.ss-lock-ico{font-size:9px;margin-left:4px;vertical-align:1px;opacity:.75}
+.ss-lock-ico{display:none!important}
 .ss-row.locked .ss-steps button{opacity:.42}
 .ss-steps.pressing button,.ss-btns.pressing .btn{background:rgba(49,130,246,.12);color:var(--accent)}
 .ss-btns .btn.lockdim{opacity:.55}
 .ss-lock-note{
-  font-size:12px;color:var(--warn);font-weight:600;margin:0 0 18px;line-height:1.6;
-  background:var(--warn-soft);border-radius:12px;padding:11px 13px;word-break:keep-all
+  font-size:12px;color:var(--sub);font-weight:600;margin:0 0 14px;line-height:1.5;
+  background:transparent;border-radius:0;padding:0;word-break:keep-all
 }
-.ss-lock-note.open{color:var(--ok);background:var(--ok-soft)}
+.ss-lock-note.open{color:var(--accent);background:transparent}
+#confirmModal{z-index:80}
+.confirm-sheet{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.confirm-title{font-size:18px;font-weight:800;letter-spacing:-.4px;margin:14px 0 8px;color:var(--ink)}
+.confirm-desc{font-size:14px;color:var(--ink2);line-height:1.6;margin:0 0 20px;word-break:keep-all}
+.btn.danger{background:var(--bad);color:#fff}
 #btnSsLock.on{background:var(--accent);color:#fff}
 .mini.on{background:var(--accent-soft);color:var(--accent)}
 .spacer{height:4px}
@@ -852,8 +887,8 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
     </div>
 
     <div class="card">
-      <details class="acc" open>
-        <summary class="card-head"><h2>자금 구조</h2><span class="hint">목표 → 남은 필요 → 확보</span></summary>
+      <details class="acc">
+        <summary class="card-head"><h2>자금 구조</h2><span class="hint" id="structHint">목표 → 남은 필요 → 확보</span></summary>
         <div class="struct" id="structure"></div>
       </details>
     </div>
@@ -864,93 +899,99 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
       <div class="legend" id="waterfallLegend"></div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h2>시뮬레이터</h2>
-        <div class="head-btns">
+    <div class="card" id="simUnifiedCard">
+      <div class="card-head"><h2 id="simCardTitle">시뮬레이터</h2>
+        <div class="head-btns" id="simHeadBtns">
           <button class="mini" id="btnSimLock" aria-pressed="true" title="시뮬레이터 잠금 — 꾹 누르거나 이 버튼을 눌러 조절">🔒 잠금</button>
           <button class="mini" id="btnSimReset">초기값</button>
         </div>
-      </div>
-      <div class="sim-lock-note" id="simLockNote">🔒 잠김 — 슬라이더를 <b>0.35초 꾹 누르면</b> 짧은 진동과 함께 그 슬라이더만 조절할 수 있습니다. 금액을 눌러 직접 입력하려면 먼저 잠금을 풀어 주세요.</div>
-      <div class="sim">
-        <div class="sim-row">
-          <div class="sim-head"><label for="simMonthly">월급에서 매달 저축<span class="sim-lock-ico" id="lockico-simMonthly" aria-hidden="true">🔒</span></label><output id="simMonthlyOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
-          <div class="sim-slide"><input type="range" id="simMonthly" min="0" max="10000000" step="100000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simMonthly" aria-hidden="true"></span></div>
-          <div class="sim-foot"><span>0</span><span id="simMonthlyHint"></span><span id="simMonthlyMax">1,000만</span></div>
-        </div>
-        <div class="sim-row">
-          <div class="sim-head"><label for="simProfit">주식 자산 (평가금 + 목표 수익)<span class="sim-lock-ico" id="lockico-simProfit" aria-hidden="true">🔒</span></label><output id="simProfitOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
-          <div class="sim-slide"><input type="range" id="simProfit" min="0" max="500000000" step="1000000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simProfit" aria-hidden="true"></span></div>
-          <div class="sim-foot"><span id="simProfitMin">0</span><span id="simProfitNote"></span><span id="simProfitMax">5억</span></div>
-        </div>
-        <div class="sim-row">
-          <div class="sim-head"><label for="simLoan">입주 시 신규·승계 주담대<span class="sim-lock-ico" id="lockico-simLoan" aria-hidden="true">🔒</span></label><output id="simLoanOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
-          <div class="sim-slide"><input type="range" id="simLoan" min="0" max="1000000000" step="1000000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simLoan" aria-hidden="true"></span></div>
-          <div class="sim-foot"><span>0</span><span id="simLoanHint"></span><span id="simLoanMax">10억</span></div>
-        </div>
-        <div class="sim-row">
-          <div class="sim-head"><label for="simExtra">개인 추가 대출 (입주용)<span class="sim-lock-ico" id="lockico-simExtra" aria-hidden="true">🔒</span></label><output id="simExtraOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
-          <div class="sim-slide"><input type="range" id="simExtra" min="0" max="300000000" step="1000000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simExtra" aria-hidden="true"></span></div>
-          <div class="sim-foot"><span id="simExtraMin">0</span><span id="simExtraHint"></span><span id="simExtraMax">3억</span></div>
-        </div>
-      </div>
-      <div class="sim-result">
-        <span>이 조건의 확보 재원</span>
-        <span><b id="simAvail">—</b> <span id="simGap"></span></span>
-      </div>
-      <details class="dv">
-        <summary>계산 방식 보기</summary>
-        <div class="dv-body">
-          <b>총 목표</b> − <b>이미 낸 내 돈</b>(대출 원금 상환 + 자납 납입) = <b>앞으로 남은 필요 자금</b>.<br>
-          여기서 <b>전세금 + 주식 자산(평가+수익+배당) + 개인 추가 대출 + (월 투입 × 남은 개월) + 신규·승계 주담대</b>를 빼면 <b>최종 부족분</b>입니다.
-          개인 추가 대출은 <b>대출현황에서 '입주용'으로 체크한 개인대출</b>과 이 슬라이더의 금액을 합친 하나의 값입니다.
-          이 슬라이더는 <b>그 합계</b>를 보여 줍니다 — 왼쪽 끝이 '목록 입주용' 합계이고, 오른쪽으로 밀면 그 위에
-          <b>시뮬레이터 추가분</b>이 더해집니다(예: 목록 5,000만 + 추가 3,000만 = 8,000만).
-          입주 때 빌리는 돈이라 부족분을 줄이지만, 그만큼 대출현황의 개인대출이 늘어납니다.
-          체크하지 않은 개인대출은 대출현황에만 보입니다.
-        </div>
-      </details>
-    </div>
-
-    <div class="card" id="seesawCard">
-      <div class="card-head"><h2>월 저축 ↔ 주식 시소</h2>
-        <div class="head-btns">
-          <span class="hint">독립 · 저장 안 됨</span>
+        <div class="head-btns hidden" id="ssHeadBtns">
           <button class="mini" id="btnSsLock" aria-pressed="true" title="시소 잠금 — 꾹 누르거나 이 버튼을 눌러 조절">🔒 잠금</button>
         </div>
       </div>
-      <div class="ss-lock-note" id="ssLockNote">🔒 잠김 — 슬라이더나 −/+ 버튼을 <b>0.35초 꾹 누르면</b> 짧은 진동과 함께 그 줄만 조절되고, 맨 아래 균형 버튼 줄을 꾹 누르면 카드 전체가 풀립니다.</div>
-      <div class="ss-big idle" id="seesawBig"><span class="ss-big-v">—</span></div>
-      <div class="ssbars" id="seesawBars"></div>
-      <div class="ss-ctl">
-        <div class="ss-row" data-ssid="ssMonthly">
-          <div class="ss-head"><label for="ssMonthly">가상 월 저축<span class="ss-lock-ico" id="ssico-ssMonthly" aria-hidden="true">🔒</span></label><output id="ssMonthlyOut">—</output></div>
-          <div class="ss-slide"><input type="range" id="ssMonthly" min="0" max="10000000" step="100000" value="0" aria-label="가상 월 저축" disabled aria-disabled="true"><span class="ss-veil" id="ssveil-ssMonthly" aria-hidden="true"></span></div>
-          <div class="ss-foot"><span>0</span><span class="need" id="ssMonthlyNeed"></span><span id="ssMonthlyMax">1,000만</span></div>
-          <div class="ss-steps" data-key="monthly">
-            <button type="button" data-d="-500000" aria-label="가상 월 저축 50만원 줄이기">−50만</button>
-            <button type="button" data-d="-100000" aria-label="가상 월 저축 10만원 줄이기">−10만</button>
-            <button type="button" data-d="100000" aria-label="가상 월 저축 10만원 늘리기">+10만</button>
-            <button type="button" data-d="500000" aria-label="가상 월 저축 50만원 늘리기">+50만</button>
-          </div>
-        </div>
-        <div class="ss-row" data-ssid="ssStock">
-          <div class="ss-head"><label for="ssStock">가상 주식 자산<span class="ss-lock-ico" id="ssico-ssStock" aria-hidden="true">🔒</span></label><output id="ssStockOut">—</output></div>
-          <div class="ss-slide"><input type="range" id="ssStock" min="0" max="500000000" step="500000" value="0" aria-label="가상 주식 자산" disabled aria-disabled="true"><span class="ss-veil" id="ssveil-ssStock" aria-hidden="true"></span></div>
-          <div class="ss-foot"><span>0</span><span class="need" id="ssStockNeed"></span><span id="ssStockMax">5억</span></div>
-          <div class="ss-steps" data-key="stock">
-            <button type="button" data-d="-5000000" aria-label="가상 주식 자산 500만원 줄이기">−500만</button>
-            <button type="button" data-d="-1000000" aria-label="가상 주식 자산 100만원 줄이기">−100만</button>
-            <button type="button" data-d="1000000" aria-label="가상 주식 자산 100만원 늘리기">+100만</button>
-            <button type="button" data-d="5000000" aria-label="가상 주식 자산 500만원 늘리기">+500만</button>
-          </div>
-        </div>
+
+      <div class="seg-tabs" role="tablist" aria-label="시뮬레이션 모드">
+        <button type="button" class="active" role="tab" aria-selected="true" data-sim-mode="real">실제 반영 시뮬</button>
+        <button type="button" role="tab" aria-selected="false" data-sim-mode="seesaw">가상 시소 (저장 안 됨)</button>
       </div>
-      <div class="ss-note" id="ssNote"></div>
-      <div class="ss-btns" id="ssBtnRow">
-        <button class="btn" id="btnBalanceStock">월 저축 고정 → 필요 주식</button>
-        <button class="btn" id="btnBalanceMonthly">주식 고정 → 필요 월 저축</button>
-        <button class="btn ghost" id="btnSeesawReset">↺ 기준값으로</button>
+
+      <div id="simPaneReal">
+        <div class="sim-lock-note" id="simLockNote">잠금 상태 — 슬라이더를 0.35초 꾹 누르거나 🔒 잠금 버튼으로 풀어 조절하세요.</div>
+        <div class="sim">
+          <div class="sim-row">
+            <div class="sim-head"><label for="simMonthly">월급에서 매달 저축<span class="sim-lock-ico" id="lockico-simMonthly" aria-hidden="true">🔒</span></label><output id="simMonthlyOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
+            <div class="sim-slide"><input type="range" id="simMonthly" min="0" max="10000000" step="100000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simMonthly" aria-hidden="true"></span></div>
+            <div class="sim-foot"><span>0</span><span id="simMonthlyHint"></span><span id="simMonthlyMax">1,000만</span></div>
+          </div>
+          <div class="sim-row">
+            <div class="sim-head"><label for="simProfit">주식 자산 (평가금 + 수익/손실)<span class="sim-lock-ico" id="lockico-simProfit" aria-hidden="true">🔒</span></label><output id="simProfitOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
+            <div class="sim-slide"><input type="range" id="simProfit" min="0" max="500000000" step="1000000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simProfit" aria-hidden="true"></span></div>
+            <div class="sim-foot"><span id="simProfitMin">0</span><span id="simProfitNote"></span><span id="simProfitMax">5억</span></div>
+          </div>
+          <div class="sim-row">
+            <div class="sim-head"><label for="simLoan">입주 시 신규·승계 주담대<span class="sim-lock-ico" id="lockico-simLoan" aria-hidden="true">🔒</span></label><output id="simLoanOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
+            <div class="sim-slide"><input type="range" id="simLoan" min="0" max="1000000000" step="1000000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simLoan" aria-hidden="true"></span></div>
+            <div class="sim-foot"><span>0</span><span id="simLoanHint"></span><span id="simLoanMax">10억</span></div>
+          </div>
+          <div class="sim-row">
+            <div class="sim-head"><label for="simExtra">개인 추가 대출 (입주용)<span class="sim-lock-ico" id="lockico-simExtra" aria-hidden="true">🔒</span></label><output id="simExtraOut" class="sim-out" role="button" tabindex="0" title="눌러서 금액을 직접 입력">0원</output></div>
+            <div class="sim-slide"><input type="range" id="simExtra" min="0" max="300000000" step="1000000" value="0" disabled aria-disabled="true"><span class="sim-veil" id="veil-simExtra" aria-hidden="true"></span></div>
+            <div class="sim-foot"><span id="simExtraMin">0</span><span id="simExtraHint"></span><span id="simExtraMax">3억</span></div>
+          </div>
+        </div>
+        <div class="sim-result">
+          <span>이 조건의 확보 재원</span>
+          <span><b id="simAvail">—</b> <span id="simGap"></span></span>
+        </div>
+        <details class="dv">
+          <summary>계산 방식 보기</summary>
+          <div class="dv-body">
+            <b>총 목표</b> − <b>이미 낸 내 돈</b>(대출 원금 상환 + 자납 납입) = <b>앞으로 남은 필요 자금</b>.<br>
+            여기서 <b>전세금 + 주식 자산(평가+수익/손실) + 개인 추가 대출 + (월 투입 × 남은 개월) + 신규·승계 주담대</b>를 빼면 <b>최종 부족분</b>입니다.
+            주식 자산 슬라이더는 현재 평가금 아래(0원)까지 내려 하락장 시나리오도 점검할 수 있습니다.
+            개인 추가 대출은 <b>대출현황에서 '입주용'으로 체크한 개인대출</b>과 이 슬라이더의 금액을 합친 하나의 값입니다.
+            이 슬라이더는 <b>그 합계</b>를 보여 줍니다 — 왼쪽 끝이 '목록 입주용' 합계이고, 오른쪽으로 밀면 그 위에
+            <b>시뮬레이터 추가분</b>이 더해집니다(예: 목록 5,000만 + 추가 3,000만 = 8,000만).
+            입주 때 빌리는 돈이라 부족분을 줄이지만, 그만큼 대출현황의 개인대출이 늘어납니다.
+            체크하지 않은 개인대출은 대출현황에만 보입니다.
+          </div>
+        </details>
+      </div>
+
+      <div id="simPaneSeesaw" class="hidden">
+        <div class="ss-lock-note" id="ssLockNote">독립 시뮬레이션(저장 안 됨) — 0.35초 꾹 누르거나 🔒 잠금 버튼으로 풀어 조절하세요.</div>
+        <div class="ss-big idle" id="seesawBig"><span class="ss-big-v">—</span></div>
+        <div class="ssbars" id="seesawBars"></div>
+        <div class="ss-ctl">
+          <div class="ss-row" data-ssid="ssMonthly">
+            <div class="ss-head"><label for="ssMonthly">가상 월 저축<span class="ss-lock-ico" id="ssico-ssMonthly" aria-hidden="true">🔒</span></label><output id="ssMonthlyOut">—</output></div>
+            <div class="ss-slide"><input type="range" id="ssMonthly" min="0" max="10000000" step="100000" value="0" aria-label="가상 월 저축" disabled aria-disabled="true"><span class="ss-veil" id="ssveil-ssMonthly" aria-hidden="true"></span></div>
+            <div class="ss-foot"><span>0</span><span class="need" id="ssMonthlyNeed"></span><span id="ssMonthlyMax">1,000만</span></div>
+            <div class="ss-steps" data-key="monthly">
+              <button type="button" data-d="-500000" aria-label="가상 월 저축 50만원 줄이기">−50만</button>
+              <button type="button" data-d="-100000" aria-label="가상 월 저축 10만원 줄이기">−10만</button>
+              <button type="button" data-d="100000" aria-label="가상 월 저축 10만원 늘리기">+10만</button>
+              <button type="button" data-d="500000" aria-label="가상 월 저축 50만원 늘리기">+50만</button>
+            </div>
+          </div>
+          <div class="ss-row" data-ssid="ssStock">
+            <div class="ss-head"><label for="ssStock">가상 주식 자산<span class="ss-lock-ico" id="ssico-ssStock" aria-hidden="true">🔒</span></label><output id="ssStockOut">—</output></div>
+            <div class="ss-slide"><input type="range" id="ssStock" min="0" max="500000000" step="500000" value="0" aria-label="가상 주식 자산" disabled aria-disabled="true"><span class="ss-veil" id="ssveil-ssStock" aria-hidden="true"></span></div>
+            <div class="ss-foot"><span>0</span><span class="need" id="ssStockNeed"></span><span id="ssStockMax">5억</span></div>
+            <div class="ss-steps" data-key="stock">
+              <button type="button" data-d="-5000000" aria-label="가상 주식 자산 500만원 줄이기">−500만</button>
+              <button type="button" data-d="-1000000" aria-label="가상 주식 자산 100만원 줄이기">−100만</button>
+              <button type="button" data-d="1000000" aria-label="가상 주식 자산 100만원 늘리기">+100만</button>
+              <button type="button" data-d="5000000" aria-label="가상 주식 자산 500만원 늘리기">+500만</button>
+            </div>
+          </div>
+        </div>
+        <div class="ss-note" id="ssNote"></div>
+        <div class="ss-btns" id="ssBtnRow">
+          <button class="btn" id="btnBalanceStock">월 저축 고정 → 필요 주식</button>
+          <button class="btn" id="btnBalanceMonthly">주식 고정 → 필요 월 저축</button>
+          <button class="btn ghost" id="btnSeesawReset">↺ 기준값으로</button>
+        </div>
       </div>
     </div>
 
@@ -1206,7 +1247,19 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
     </div>
 
     <div class="sec" style="text-align:center">
-      <div class="note">입주 자금관리 v4.7.6 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
+      <div class="note">입주 자금관리 v4.8.0 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 커스텀 확인 바텀시트 (PWA용) ============ -->
+<div class="modal" id="confirmModal">
+  <div class="sheet confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+    <h2 class="confirm-title" id="confirmTitle">확인</h2>
+    <p class="confirm-desc" id="confirmDesc"></p>
+    <div class="btn-row">
+      <button type="button" class="btn ghost" id="btnConfirmCancel">취소</button>
+      <button type="button" class="btn primary" id="btnConfirmOk">확인</button>
     </div>
   </div>
 </div>
@@ -1221,7 +1274,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 /* ----------------------------------------------------------- 유틸 */
 var LS_STATE='wealthplan.state.v1', LS_URL='wealthplan.sheetUrl.v1';
 var LS_PREV='wealthplan.prevState.v1';   // 덮어쓰기 직전 상태(한 단계 되돌리기)
-var APP_VERSION='4.7.6';
+var APP_VERSION='4.8.0';
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function num(v){
@@ -1292,7 +1345,8 @@ function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('show');
 var DEFAULT_SETTINGS={
   goalAmount:0, moveInDate:'', expectedDeposit:0, loanBalance:0,
   stockTargetProfit:0, stockValue:0, monthlyInvest:0,
-  newLoanAtMoveIn:0, stockProfitSim:null, monthlyInvestSim:null, repayExistingLoan:false,
+  newLoanAtMoveIn:0, newLoanAtMoveInSim:null,
+  stockProfitSim:null, monthlyInvestSim:null, repayExistingLoan:false,
   acquisitionTax:0, deferredInterest:0, additionalLoanSim:0   /* v4 */
 };
 function freshState(){
@@ -1394,6 +1448,39 @@ function simProfit(){
   var s=state.settings;
   return (s.stockProfitSim==null||s.stockProfitSim==='') ? num(s.stockTargetProfit) : num(s.stockProfitSim);
 }
+function simNewLoan(){
+  var s=state.settings;
+  return (s.newLoanAtMoveInSim==null||s.newLoanAtMoveInSim==='') ? num(s.newLoanAtMoveIn) : num(s.newLoanAtMoveInSim);
+}
+
+/* PWA용 커스텀 확인 바텀시트 (window.confirm 전면 대체) */
+var _confirmResolver=null;
+function closeConfirm(ans){
+  var m=$('#confirmModal'); if(m) m.classList.remove('open');
+  if(!$('#settingsModal').classList.contains('open')) document.body.style.overflow='';
+  var fn=_confirmResolver; _confirmResolver=null;
+  if(fn) fn(!!ans);
+}
+function confirmSheet(opts){
+  opts=opts||{};
+  if(_confirmResolver) closeConfirm(false);
+  return new Promise(function(resolve){
+    _confirmResolver=resolve;
+    $('#confirmTitle').textContent=opts.title||'확인';
+    $('#confirmDesc').textContent=opts.desc||'';
+    var ok=$('#btnConfirmOk');
+    ok.textContent=opts.okText||'확인';
+    ok.className='btn '+(opts.danger?'danger':'primary');
+    $('#confirmModal').classList.add('open');
+    document.body.style.overflow='hidden';
+  });
+}
+$('#btnConfirmCancel').addEventListener('click',function(){ closeConfirm(false); });
+$('#btnConfirmOk').addEventListener('click',function(){ closeConfirm(true); });
+$('#confirmModal').addEventListener('click',function(e){ if(e.target===$('#confirmModal')) closeConfirm(false); });
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape' && $('#confirmModal').classList.contains('open')) closeConfirm(false);
+});
 
 /* ----------------------------------------------------------- 납입 일정 자금 성격 (v4.5)
  * 각 일정이 '현금(내 돈)' / '대출(중도금대출·주담대)' / '잔금' 중 무엇인지 구분한다.
@@ -1465,7 +1552,7 @@ function calc(){
   var deposit=num(s.expectedDeposit);
   var sv=stockValueNow(), sp=simProfit();
   var months=monthsLeft(), monthly=simMonthly(), future=Math.round(monthly*months/1e4)*1e4;  // 만원 단위로 정리(원 단위 잔돈 표시 방지)
-  var newLoan=num(s.newLoanAtMoveIn);
+  var newLoan=simNewLoan();
   var extraLoan=num(s.additionalLoanSim);               // v4: 추가 대출(입주용 시뮬) — 확보 재원에 더한다
   /* v4.4: 개인대출 중 '입주 자금에 포함' 체크한 것만 확보 재원으로 더한다(나머지는 표시 전용) */
   var personalHouse=0, personalSeparate=0, personalHouseCount=0;
@@ -1509,7 +1596,7 @@ function waterfall(c){
   var credit=c.extraLoan+c.personalHouse;
   var steps=[
     {label:'전세금', v:c.deposit, color:'#3182F6'},
-    {label:'주식 자산', v:c.stockValue+c.stockProfit, color:'#18B7F0'},
+    {label:'주식 자산', v:Math.max(0, c.stockValue+c.stockProfit), color:'#18B7F0'},
     {label:'월급', v:c.future, color:'#7C5CFC'}
   ];
   if(c.newLoan>0) steps.push({label:'주담대', v:c.newLoan, color:'#FF8A00'});
@@ -1522,33 +1609,36 @@ function waterfall(c){
     bars.push({label:s.label, from:run, to:run+s.v, color:s.color});
     run+=s.v;
   });
-  bars.push({label:'합계', from:0, to:c.sources, color:(c.gap>=0?'#03B26C':'#F04452'), strong:true});
+  bars.push({label:'확보합계', from:0, to:c.sources, color:(c.gap>=0?'#03B26C':'#F04452'), strong:true});
 
   var top=Math.max(c.hasTarget?c.remaining:0, c.sources, 0);
   if(top<=0) return '<div class="empty">값을 입력하면 남은 필요 → 확보 브릿지가 그려집니다.</div>';
 
-  var maxV=top*1.08;
-  var W=360,H=236,padL=6,padR=6,padT=26,padB=48;
+  var maxV=top*1.12;
+  var W=360,H=244,padL=6,padR=6,padT=28,padB=38;
   var plotW=W-padL-padR, plotH=H-padT-padB;
   function Y(v){ return padT+plotH-(Math.max(0,v)/maxV)*plotH; }
-  var n=bars.length, slot=plotW/n, bw=Math.min(28,slot*0.58);
+  var n=bars.length, slot=plotW/n, bw=Math.min(34,slot*0.64);
   var out=[];
 
-  out.push('<line x1="'+padL+'" y1="'+(padT+plotH)+'" x2="'+(W-padR)+'" y2="'+(padT+plotH)+'" stroke="currentColor" stroke-opacity=".18"/>');
+  out.push('<defs><pattern id="wfGapHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'+
+    '<rect width="6" height="6" fill="#F04452" fill-opacity=".12"/>'+
+    '<line x1="0" y1="0" x2="0" y2="6" stroke="#F04452" stroke-width="2" stroke-opacity=".42"/></pattern></defs>');
+  out.push('<line x1="'+padL+'" y1="'+(padT+plotH)+'" x2="'+(W-padR)+'" y2="'+(padT+plotH)+'" stroke="currentColor" stroke-opacity=".2"/>');
 
   bars.forEach(function(b,i){
     var cx=padL+slot*(i+0.5), x=cx-bw/2;
     var yTop=Y(Math.max(b.from,b.to)), yBot=Y(Math.min(b.from,b.to));
     var h=Math.max(2,yBot-yTop);
-    out.push('<rect x="'+x.toFixed(1)+'" y="'+yTop.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="3" fill="'+b.color+'"'+(b.strong?'':' fill-opacity=".92"')+'/>');
+    out.push('<rect x="'+x.toFixed(1)+'" y="'+yTop.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="4" fill="'+b.color+'"'+(b.strong?'':' fill-opacity=".92"')+'/>');
     var span=b.to-b.from;
     if(Math.abs(span)>0){
       var val=(b.strong?'':(span<0?'−':''))+fmtAxis(Math.abs(span));
-      var inside=b.strong&&h>19;
-      out.push('<text x="'+cx.toFixed(1)+'" y="'+(inside?(yTop+11).toFixed(1):(yTop-4).toFixed(1))+'" text-anchor="middle" font-size="'+(b.strong?'8.6':'7.8')+'"'+
-        (inside?' fill="#fff"':' fill="currentColor"')+' fill-opacity="'+(b.strong?'1':'.72')+'"'+(b.strong?' font-weight="700"':'')+'>'+val+'</text>');
+      var inside=b.strong&&h>22;
+      out.push('<text x="'+cx.toFixed(1)+'" y="'+(inside?(yTop+14).toFixed(1):(yTop-5).toFixed(1))+'" text-anchor="middle" font-size="'+(b.strong?'10.2':'9.6')+'"'+
+        (inside?' fill="#fff"':' fill="currentColor"')+' fill-opacity="'+(b.strong?'1':'.88')+'" font-weight="700">'+val+'</text>');
     }
-    out.push('<text x="'+cx.toFixed(1)+'" y="'+(padT+plotH+13)+'" text-anchor="middle" font-size="7.6" fill="currentColor" fill-opacity=".58">'+b.label+'</text>');
+    out.push('<text x="'+cx.toFixed(1)+'" y="'+(padT+plotH+17)+'" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor" fill-opacity=".78">'+b.label+'</text>');
     if(i<bars.length-1){
       var nx=padL+slot*(i+1.5)-bw/2;
       out.push('<line x1="'+(x+bw).toFixed(1)+'" y1="'+Y(b.to).toFixed(1)+'" x2="'+nx.toFixed(1)+'" y2="'+Y(b.to).toFixed(1)+'" stroke="currentColor" stroke-opacity=".22" stroke-dasharray="2 2"/>');
@@ -1556,8 +1646,11 @@ function waterfall(c){
   });
 
   if(c.hasTarget && c.remaining>0 && c.sources<c.remaining){
-    var gy=Y(c.remaining);
-    out.push('<line x1="'+padL+'" y1="'+gy.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+gy.toFixed(1)+'" stroke="#F04452" stroke-width="1.1" stroke-dasharray="4 3" stroke-opacity=".55"/>');
+    var gy=Y(c.remaining), sy=Y(c.sources), gh=Math.max(2, sy-gy);
+    var lcx=padL+slot*(n-0.5), lx=lcx-bw/2;
+    out.push('<rect x="'+lx.toFixed(1)+'" y="'+gy.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+gh.toFixed(1)+'" rx="3" fill="url(#wfGapHatch)" stroke="#F04452" stroke-width="1" stroke-dasharray="3 2"/>');
+    out.push('<text x="'+lcx.toFixed(1)+'" y="'+(gy-5).toFixed(1)+'" text-anchor="middle" font-size="9.8" font-weight="800" fill="#F04452">−'+fmtAxis(c.remaining-c.sources)+'</text>');
+    out.push('<line x1="'+padL+'" y1="'+gy.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+gy.toFixed(1)+'" stroke="#F04452" stroke-width="1.2" stroke-dasharray="4 3" stroke-opacity=".6"/>');
   }
   return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="남은 필요 자금과 확보 재원 비교 차트">'+out.join('')+'</svg>';
 }
@@ -1697,7 +1790,7 @@ function seesawModel(c){                 /* 1번 시뮬레이터 값 기준 — 
 var ssState={monthly:null, stock:null, baseM:null, baseS:null};
 function ssBase(c){
   c=c||calc();
-  return {monthly:simMonthly(), stock:stockValueNow()+simProfit(),
+  return {monthly:simMonthly(), stock:Math.max(0, stockValueNow()+simProfit()),
     required:Math.max(0, c.remaining-c.deposit-c.newLoan-c.extraLoan-c.personalHouse),
     months:c.months, hasTarget:!!c.hasTarget, hasMonths:c.months>0};
 }
@@ -1860,15 +1953,21 @@ function srowHtml(k,v,cls){
   return '<div class="srow'+(cls?' '+cls:'')+'"><span class="sk">'+esc(k)+'</span><span class="sv">'+esc(v)+'</span></div>';
 }
 function renderStructure(c){
+  var sh=$('#structHint');
+  if(sh) sh.textContent = c.hasTarget ? ('남은 필요 '+fmtShort(c.remaining)) : '목표 → 남은 필요 → 확보';
   var h=[];
   h.push(srowHtml('총 목표 금액', c.hasTarget?fmtWon(c.goal):'미설정'));
   if(c.acqTax>0||c.deferInt>0){
     h.push('<div class="srow small"><span class="sk">'+esc('기본 목표 '+fmtWon(c.goalBase)+' + 취득세·등기비 '+fmtWon(c.acqTax)+' + 후불이자 '+fmtWon(c.deferInt))+'</span></div>');
   }
   if(c.hasTarget && c.scheduleTotal>0){
-    var diff=c.scheduleTotal-c.goal, note;
-    if(Math.abs(diff)<1) note='납입일정 합계와 일치';
-    else note='납입일정 합계 '+fmtWon(c.scheduleTotal)+' ('+(diff>0?'목표보다 많음':'목표보다 적음')+')';
+    var hasFees=(c.acqTax>0||c.deferInt>0);
+    var refTarget=hasFees?c.goalBase:c.goal;
+    var refLabel=hasFees?'기본 목표(분양가·옵션)':'목표';
+    var diff=c.scheduleTotal-refTarget, note;
+    if(Math.abs(diff)<1) note='납입일정 합계가 '+refLabel+'와 일치';
+    else if(hasFees && Math.abs(c.scheduleTotal-c.goal)<1) note='납입일정 합계가 총 목표와 일치';
+    else note='납입일정 합계 '+fmtWon(c.scheduleTotal)+' ('+refLabel+' 대비 '+(diff>0?'+':'−')+fmtWon(Math.abs(diff))+')';
     h.push('<div class="srow small"><span class="sk">'+esc(note)+'</span></div>');
   }
   if(c.paid>0){
@@ -1888,7 +1987,7 @@ function renderStructure(c){
   if(c.personalHouse>0 && c.extraLoan>0){
     h.push('<div class="srow small"><span class="sk">'+esc('목록 입주용 '+fmtWon(c.personalHouse)+' ('+c.personalHouseCount+'건) + 시뮬레이터 '+fmtWon(c.extraLoan))+'</span></div>');
   }
-  h.push(srowHtml('주식 자산 (평가금 + 목표 수익)', fmtWon(c.stockValue+c.stockProfit)));
+  h.push(srowHtml('주식 자산 (평가금 + 수익/손실)', fmtWon(Math.max(0, c.stockValue+c.stockProfit))));
   h.push(srowHtml('월급 누적'+(c.monthly>0?(' ('+Math.round(c.months)+'개월 × '+fmtShort(c.monthly)+')'):''), '+'+fmtWon(c.future)));
   h.push(srowHtml('확보 재원 합계', fmtWon(c.sources), 'total'));
   if(c.personalSeparate>0){
@@ -1943,30 +2042,34 @@ function renderSummary(){
   leg.push([c.gap>=0?'#03B26C':'#F04452','합계']);
   $('#waterfallLegend').innerHTML=leg.map(function(l){return '<span><i style="background:'+l[0]+'"></i>'+l[1]+'</span>';}).join('');
 
-  // 시뮬레이터 (v4.7.2: 과도하게 넓던 범위를 좀혀 손 조작이 튀지 않게 — 월 저축 1,000만, 주식 5억~최대 10억)
+  // 시뮬레이터 (v4.8: 주식 하락장 시나리오 지원 · 주담대 시뮬 분리)
   var maxMonthly=Math.max(10000000, Math.ceil(simMonthly()/1000000)*1000000);
-  var maxLoan=Math.max(500000000, Math.ceil(c.goal*0.8/100000000)*100000000);
+  var newLoanCur=simNewLoan();
+  var maxLoan=Math.max(500000000, Math.ceil(Math.max(c.goal*0.8, newLoanCur)/100000000)*100000000);
   var sm=$('#simMonthly'), sp=$('#simProfit'), sl=$('#simLoan');
-  var stockNow=stockValueNow(), stockTotal=stockNow+simProfit();
-  var stockMin=Math.min(stockNow,400000000);
-  var stockMax=clamp(Math.ceil(Math.max(stockTotal,500000000)/1e8)*1e8, 500000000, 1000000000);
-  if(stockMax<stockTotal) stockMax=stockTotal;   /* 10억을 넘는 현재값은 그 값까지만(예외) */
+  var stockNow=stockValueNow(), stockProf=simProfit(), stockTotal=Math.max(0, stockNow+stockProf);
+  var stockMin=0;
+  var stockMax=clamp(Math.ceil(Math.max(stockTotal, stockNow*1.5, 500000000)/1e8)*1e8, 500000000, 1000000000);
+  if(stockMax<stockTotal) stockMax=stockTotal;
   sm.max=String(maxMonthly); $('#simMonthlyMax').textContent=fmtShort(maxMonthly);
   sl.max=String(maxLoan); $('#simLoanMax').textContent=fmtShort(maxLoan);
   sp.min=String(stockMin); sp.max=String(stockMax);
-  if($('#simProfitMin')) $('#simProfitMin').textContent=fmtShort(stockMin);
+  if($('#simProfitMin')) $('#simProfitMin').textContent='0';
   if($('#simProfitMax')) $('#simProfitMax').textContent=fmtShort(stockMax);
-  if($('#simProfitNote')) $('#simProfitNote').textContent=stockNow>0?('현재 평가 '+fmtShort(stockNow)):'';
+  if($('#simProfitNote')){
+    if(stockNow>0){
+      var dTxt = stockProf===0 ? '' : (stockProf>0 ? (' · 수익 +'+fmtShort(stockProf)) : (' · 손실 −'+fmtShort(-stockProf)));
+      $('#simProfitNote').textContent='현재 평가 '+fmtShort(stockNow)+dTxt;
+    }else{ $('#simProfitNote').textContent=''; }
+  }
   if(String(sm.value)!==String(Math.round(simMonthly()))) sm.value=String(clamp(Math.round(simMonthly()),0,maxMonthly));
   if(String(sp.value)!==String(Math.round(stockTotal))) sp.value=String(clamp(Math.round(stockTotal),stockMin,stockMax));
-  if(String(sl.value)!==String(Math.round(num(s.newLoanAtMoveIn)))) sl.value=String(clamp(Math.round(num(s.newLoanAtMoveIn)),0,maxLoan));
+  if(String(sl.value)!==String(Math.round(newLoanCur))) sl.value=String(clamp(Math.round(newLoanCur),0,maxLoan));
   $('#simMonthlyOut').textContent=fmtWon(simMonthly());
   $('#simProfitOut').textContent=fmtWon(stockTotal);
-  $('#simLoanOut').textContent=fmtWon(num(s.newLoanAtMoveIn));
+  $('#simLoanOut').textContent=fmtWon(newLoanCur);
   var maxExtra=Math.max(300000000, Math.ceil(c.goal*0.6/100000000)*100000000);
   var sx=$('#simExtra');
-  /* v4.7.4: 슬라이더는 '목록 입주용(personalHouse) + 시뮬 추가분(additionalLoanSim)' 총액 기준.
-   *  min = 목록 입주용 → 슬라이더 왼쪽 끝이 목록 금액, 오른쪽으로 밀면 시뮬 추가분이 붙는다. */
   var houseBase=Math.max(0, Math.round(num(c.personalHouse)));
   if(maxExtra<=houseBase) maxExtra=houseBase+300000000;
   var extraNow=num(s.additionalLoanSim);
@@ -1978,7 +2081,7 @@ function renderSummary(){
   if(String(sx.value)!==String(Math.round(extraTotal))) sx.value=String(clamp(Math.round(extraTotal),houseBase,maxExtra));
   $('#simExtraOut').textContent=fmtWon(extraTotal);
   $('#simMonthlyHint').textContent=(c.hasTarget&&c.months>0)?('필요 '+fmtShort(c.reqMonthly)):'';
-  $('#simLoanHint').textContent=c.hasTarget?('목표의 '+Math.round(clamp(num(s.newLoanAtMoveIn)/c.goal*100,0,999))+'%'):'';
+  $('#simLoanHint').textContent=c.hasTarget?('목표의 '+Math.round(clamp(newLoanCur/c.goal*100,0,999))+'%'):'';
   $('#simExtraHint').textContent = houseBase>0
     ? ('목록 입주용 '+fmtShort(houseBase)+' + 추가 시뮬 '+fmtShort(extraNow)
         +(c.hasTarget?(' · 목표의 '+Math.round(clamp(extraTotal/c.goal*100,0,999))+'%'):''))
@@ -2037,12 +2140,15 @@ function phaseCashPlan(c){
   var s=state.settings, moveIn=parseDate(s.moveInDate);
   var list=state.schedule.slice().sort(function(a,b){ return (parseDate(a.dueDate)||0)-(parseDate(b.dueDate)||0); });
   var upcoming=list.filter(function(x){ return x.status!=='완료'; });
-  var stock=c.stockValue+c.stockProfit;            // 주식 자산 (평가 + 수익·배당)
-  var preItems=[], preTotal=0, spent=0;
+  var stock=Math.max(0, c.stockValue+c.stockProfit); // 주식 자산 (평가 + 수익/손실)
+  var preItems=[], preTotal=0, spent=0, moveInOtherCash=0;
   upcoming.forEach(function(x){
     if(fundOf(x)!=='현금') return;
-    var d=parseDate(x.dueDate); if(!d) return;
-    if(moveIn && d>=moveIn) return;
+    var d=parseDate(x.dueDate);
+    if(!d || (moveIn && d>=moveIn)){
+      moveInOtherCash+=num(x.amount);              // v4.8: 입주 당일/이후·날짜 미정 현금 자납은 ② 입주 시점에 포함
+      return;
+    }
     var months=Math.max(0,daysBetween(today(),d)/30.4375);
     var salary=Math.round(c.monthly*months/1e4)*1e4;
     var avail=stock+salary-spent;
@@ -2060,7 +2166,7 @@ function phaseCashPlan(c){
   var loanCovered=Math.min(loanNeed,c.newLoan);
   var loanOver=Math.max(0,loanNeed-c.newLoan);
   var loanSurplus=Math.max(0,c.newLoan-loanNeed);  // 주담대가 남으면 잔금·취득세에 먼저 쓴다
-  var moveInBill=balanceSum+feeSum;
+  var moveInBill=balanceSum+moveInOtherCash+feeSum;
   var coveredBySurplus=Math.min(loanSurplus,moveInBill);
   var cashAtMoveIn=loanOver+Math.max(0,moveInBill-coveredBySurplus);
   var pureCash=cashAtMoveIn-c.deposit;             // 전세금 회수를 빼고 내가 모아야 하는 순수 현금
@@ -2079,7 +2185,7 @@ function phaseCashPlan(c){
   return {moveIn:moveIn, preItems:preItems, preTotal:preTotal, stock:stock, salaryToMoveIn:salaryToMoveIn,
     credit:credit, money:money, needTotal:needTotal, loanSum:loanSum, loanNeed:loanNeed,
     loanCovered:loanCovered, loanOver:loanOver, loanSurplus:loanSurplus, newLoan:c.newLoan,
-    balanceSum:balanceSum, feeSum:feeSum, cashAtMoveIn:cashAtMoveIn, deposit:c.deposit, pureCash:pureCash,
+    balanceSum:balanceSum, moveInOtherCash:moveInOtherCash, feeSum:feeSum, cashAtMoveIn:cashAtMoveIn, deposit:c.deposit, pureCash:pureCash,
     moveInCash:moveInCash, spareAtMoveIn:spareAtMoveIn, shortfall:shortfall, bridgeDiff:bridgeDiff,
     cashSpare:cashSpare, needSide:needSide, moneySide:moneySide,
     monthly:c.monthly, months:c.months, hasSchedule:list.length>0};
@@ -2151,14 +2257,14 @@ function renderPhaseCash(){
     h.push('<details class="dv"><summary>계산 자세히 보기</summary><div class="dv-body">');
     h.push(dvRow('① 입주 전 자납 합계', fmtWon(p.preTotal)));
     h.push(dvRow('② 입주 때 낼 돈 (잔금·취득세 등)', fmtWon(p.cashAtMoveIn)));
-    h.push('<div class="n">· 주담대 초과분 '+fmtWon(p.loanOver)+' + 잔금 '+fmtWon(p.balanceSum)+' + 취득세·등기비 '+fmtWon(c.acqTax)+' + 후불이자 '+fmtWon(c.deferInt)+'</div>');
+    h.push('<div class="n">· 주담대 초과분 '+fmtWon(p.loanOver)+' + 잔금 '+fmtWon(p.balanceSum)+(p.moveInOtherCash>0?(' + 입주 시 현금 자납 '+fmtWon(p.moveInOtherCash)):'')+' + 취득세·등기비 '+fmtWon(c.acqTax)+' + 후불이자 '+fmtWon(c.deferInt)+'</div>');
     h.push('<div class="n">· 예정 중도금 대출 '+fmtWon(p.loanSum)+' + 기존 잔액 '+fmtWon(c.loanOut)+' = '+fmtWon(p.loanNeed)+' → 신규·승계 주담대 '+fmtWon(p.newLoan)+' 충당</div>');
     h.push(dvRow('− 전세금 회수', fmtWon(p.deposit)));
     h.push(dvRow('− 입주까지 월급 누적 ('+Math.round(p.months)+'개월 × '+fmtWon(p.monthly)+')', fmtWon(p.salaryToMoveIn)));
     h.push(dvRow('앞으로 낼 현금 합계', fmtWon(p.needSide)));
     h.push(dvRow('모을 돈 (월급 + '+moneyLabel+(p.cashSpare>0?' + 전세금 남는 돈':'')+')', fmtWon(p.moneySide)));
     h.push(dvRow('최종 '+(short>0?'부족':'여유'), fmtWon(Math.abs(short))));
-    h.push('<div class="n">· 주식 자산 안분 · 평가금 '+fmtWon(c.stockValue)+' + 목표 수익 '+fmtWon(c.stockProfit)+'</div>');
+    h.push('<div class="n">· 주식 자산 안분 · 평가금 '+fmtWon(c.stockValue)+(c.stockProfit>=0?(' + 목표 수익 '+fmtWon(c.stockProfit)):(' − 예상 손실 '+fmtWon(-c.stockProfit)))+'</div>');
     if(Math.abs(p.bridgeDiff)>=1) h.push(dvRow('그 밖의 차이 (목표·일정 입력 차이)', fmtWon(p.bridgeDiff)));
     h.push('<div class="n">①과 ②는 각 시점의 상태입니다. 최종 부족·여유는 위쪽 <b>최종 부족분</b>과 같은 금액입니다.</div>');
     h.push('</div></details>');
@@ -2310,8 +2416,6 @@ function renderDebt(c){
   $('#debtFutureNote').innerHTML=fnote.join(' ');
 
   var kpis=[
-    {k:'지금 대출 (오늘)', v:fmtWon(n.total), d:'중도금 + 개인대출'},
-    {k:'입주 시 예상 (대환 후)', v:fmtWon(f.total), d:'주담대 + 개인 추가'},
     {k:'입주 전 실행 예정', v:d.upcomingLoan>0?fmtWon(d.upcomingLoan):'—',
       d:d.upcomingLoan>0?'남은 중도금 실행분':'미완료 일정 없음'},
     {k:'이자 부담 (연)', v:n.interest>0?fmtWon(n.interest):'—', d:n.interest>0?('월 약 '+fmtWon(n.interest/12)):'개인대출 금리 기준'}
@@ -2405,6 +2509,7 @@ function renderLoans(){
       '<div class="t1">'+esc(l.date||'날짜 없음')+(l.memo?' · '+esc(l.memo):'')+'</div>'+
       '<div class="t2">원금 '+fmtShort(l.principal)+' + 이자 '+fmtShort(l.interest)+(l.rate?(' · 금리 '+l.rate+'%'):'')+'</div></div>'+
       '<div class="amt">'+fmtShort(num(l.principal)+num(l.interest))+'<small>잔액 '+(l.balance==null?'—':fmtShort(l.balance))+'</small></div>'+
+      '<button class="del" data-ln-edit="'+l.id+'" aria-label="수정">✎</button>'+
       '<button class="del" data-del="loans" data-id="'+l.id+'" aria-label="삭제">✕</button></div>';
   }).join('');
 }
@@ -2431,7 +2536,7 @@ function setStockValues(hold, profit){
 }
 function renderStocks(){
   var t=stockTotals();
-  var now=stockValueNow(), extra=simProfit(), total=now+extra;
+  var now=stockValueNow(), extra=simProfit(), total=Math.max(0, now+extra);
   var profitPct=t.cost>0?t.profit/t.cost*100:0;
   /* 주식 자산 합계는 항상 보여 주고, 종목을 넣어 둔 경우에만 원가·손익을 더 보여 준다 */
   var kpis=[{k:'주식 자산', v:fmtWon(total), d:'평가금 + 목표 수익', accent:true}];
@@ -2458,12 +2563,13 @@ function renderStocks(){
     }
   }
   var pInp=$('#stAssetProfit');
-  if(pInp && document.activeElement!==pInp) pInp.value=simProfit()?comma(simProfit()):'';
+  var dispProfit = extra>=0 ? extra : num(state.settings.stockTargetProfit);
+  if(pInp && document.activeElement!==pInp) pInp.value=dispProfit?comma(dispProfit):'';
   var sn=$('#stAssetNote');
   if(sn) sn.innerHTML=(t.count
     ? '보유 종목 <b>'+t.count+'종목</b>의 평가금 <b>'+fmtWon(t.value)+'</b>이 기준입니다(목록을 고치면 자동으로 바뀝니다). '
     : '도미노 앱에 뜨는 <b>평가+실현+배당 합계</b>를 ①에 그대로 넣으세요. ')+
-    '② 목표 추가 수익은 요약·시뮬의 <b>주식 자산</b>에 더해집니다 — 지금 <b>주식 자산 '+fmtWon(total)+'</b> (평가금 '+fmtWon(now)+' + 목표 수익 '+fmtWon(extra)+').';
+    '② 목표 추가 수익은 요약·시뮬의 <b>주식 자산</b>에 더해집니다 — 지금 <b>주식 자산 '+fmtWon(total)+'</b> (평가금 '+fmtWon(now)+(extra>=0?(' + 목표 수익 '+fmtWon(extra)):(' − 시뮬 손실 '+fmtWon(-extra)))+').';
 
   var el=$('#stockList');
   if(!t.count){ el.innerHTML='<div class="empty">종목을 하나씩 넣지 않아도 됩니다. 위 ①에 도미노 총액만 넣으면 요약 탭에 바로 반영됩니다.</div>'; return; }
@@ -2474,6 +2580,7 @@ function renderStocks(){
       '<div class="t1">'+esc(r.name||'이름 없음')+'</div>'+
       '<div class="t2">'+comma(r.qty)+'주 · 평단 '+comma(r.avgPrice)+' · 현재 '+comma(p)+(r.memo?' · '+esc(r.memo):'')+'</div></div>'+
       '<div class="amt">'+fmtShort(val)+'<small class="'+(pl>=0?'pos':'neg')+'">'+(pl>=0?'+':'')+fmtShort(pl)+'</small></div>'+
+      '<button class="del" data-st-edit="'+r.id+'" aria-label="수정">✎</button>'+
       '<button class="del" data-del="stocks" data-id="'+r.id+'" aria-label="삭제">✕</button></div>';
   }).join('');
 }
@@ -2516,14 +2623,34 @@ function attachMoney(input){
 }
 $$('input.money').forEach(attachMoney);
 
+/* ----------------------------------------------------------- 시뮬레이터 · 시소 모드 전환 */
+$$('#simUnifiedCard [data-sim-mode]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var mode=btn.getAttribute('data-sim-mode');
+    $$('#simUnifiedCard [data-sim-mode]').forEach(function(b){
+      var on=(b===btn);
+      b.classList.toggle('active',on);
+      b.setAttribute('aria-selected',on?'true':'false');
+    });
+    var isReal=(mode==='real');
+    $('#simPaneReal').classList.toggle('hidden',!isReal);
+    $('#simPaneSeesaw').classList.toggle('hidden',isReal);
+    $('#simHeadBtns').classList.toggle('hidden',!isReal);
+    $('#ssHeadBtns').classList.toggle('hidden',isReal);
+    $('#simCardTitle').textContent=isReal?'시뮬레이터':'월 저축 ↔ 주식 시소';
+    if(!isReal) renderSeesaw(calc());
+    queueRangePaint();
+  });
+});
+
 /* ----------------------------------------------------------- 시뮬레이터 */
 function simHandler(id,key){
   var el=$(id);
   el.addEventListener('input',function(){
     var v=num(el.value);
     if(key==='monthly') state.settings.monthlyInvestSim=v;
-    if(key==='profit') state.settings.stockProfitSim=Math.max(0,v-stockValueNow());   // 슬라이더는 '주식 자산' 총액
-    if(key==='loan') state.settings.newLoanAtMoveIn=v;
+    if(key==='profit') state.settings.stockProfitSim=v-stockValueNow();   // 하락 시나리오 포함
+    if(key==='loan') state.settings.newLoanAtMoveInSim=v;
     /* v4.7.4: 개인 추가 대출 슬라이더는 '목록 입주용 + 시뮬 추가분' 총액이라
      *  min(=목록 입주용)을 뺀 값만 시뮬 추가분(additionalLoanSim)으로 저장한다. */
     if(key==='extra') state.settings.additionalLoanSim=Math.max(0, v-num(el.min));
@@ -2535,9 +2662,12 @@ simHandler('#simProfit','profit');
 simHandler('#simLoan','loan');
 simHandler('#simExtra','extra');
 $('#btnSimReset').addEventListener('click',function(){
-  state.settings.monthlyInvestSim=null; state.settings.stockProfitSim=null; state.settings.additionalLoanSim=0;
+  state.settings.monthlyInvestSim=null;
+  state.settings.stockProfitSim=null;
+  state.settings.newLoanAtMoveInSim=null;
+  state.settings.additionalLoanSim=0;
   simTempOpen={}; applySimLock();
-  commitSummary(); toast('시뮬레이터를 초기값으로 되돌렸습니다');
+  commitSummary(); toast('시뮬레이터 4개 항목을 초기값으로 되돌렸습니다');
 });
 /* v4.7: 시소 원클릭 균형 — 잠금을 푼 상태에서만 반영한다(v4.7.3) */
 $('#btnBalanceMonthly').addEventListener('click',function(){ if(ssGate('all')) seesawSetMonthly(); });
@@ -2574,9 +2704,9 @@ function applySimLock(){
   var n=$('#simLockNote');
   if(n){
     n.classList.toggle('open',!simLocked);
-    n.innerHTML = simLocked
-      ? '🔒 잠김 — 슬라이더를 <b>0.35초 꾹 누르면</b> 짧은 진동과 함께 그 슬라이더만 조절할 수 있습니다. 금액을 눌러 직접 입력하려면 먼저 잠금을 풀어 주세요.'
-      : '🔓 조절 중 — 오른쪽 금액(<b>✎</b>)을 누르면 원 단위까지 직접 입력할 수 있습니다. 다 쓰면 <b>🔒 잠금</b>을 눌러 두세요.';
+    n.textContent = simLocked
+      ? '잠금 상태 — 슬라이더를 0.35초 꾹 누르거나 🔒 잠금 버튼으로 풀어 조절하세요.'
+      : '조절 가능 — 오른쪽 금액(✎)을 눌러 원 단위로 직접 입력할 수도 있습니다.';
   }
 }
 function simRelockSoon(id,ms){
@@ -2675,9 +2805,9 @@ function applySsLock(){
   var n=$('#ssLockNote');
   if(n){
     n.classList.toggle('open',!ssLocked);
-    n.innerHTML = ssLocked
-      ? '🔒 잠김 — 슬라이더나 −/+ 버튼을 <b>0.35초 꾹 누르면</b> 짧은 진동과 함께 그 줄만 조절되고, 맨 아래 균형 버튼 줄을 꾹 누르면 카드 전체가 풀립니다.'
-      : '🔓 조절 중 — 여기서 움직인 값은 <b>저장되지 않는 가상 값</b>입니다. 다 쓰면 <b>🔒 잠금</b>을 눌러 두세요.';
+    n.textContent = ssLocked
+      ? '독립 시뮬레이션(저장 안 됨) — 0.35초 꾹 누르거나 🔒 잠금 버튼으로 풀어 조절하세요.'
+      : '조절 가능 — 가상 값만 바뀌며 실제 설정·시트에는 저장되지 않습니다.';
   }
 }
 function ssRelockSoon(id,ms){
@@ -2753,14 +2883,14 @@ $('#btnSsLock').addEventListener('click',function(){
  * 오른쪽 금액(output)을 클릭/탭하면 그 자리에서 원 단위 금액을 입력할 수 있다.
  * 잠금 상태에서는 먼저 풀어야 한다(스크롤 중 오입력 방지).
  */
-var SIM_KEYS={simMonthly:'monthlyInvestSim', simProfit:'stockProfitSim', simLoan:'newLoanAtMoveIn', simExtra:'additionalLoanSim'};
+var SIM_KEYS={simMonthly:'monthlyInvestSim', simProfit:'stockProfitSim', simLoan:'newLoanAtMoveInSim', simExtra:'additionalLoanSim'};
 function simSetValue(id,v){
   var key=SIM_KEYS[id]; if(!key) return;
   var inp=$('#'+id); if(!inp) return;
   var lo=num(inp.min)||0, hi=num(inp.max)||Math.max(0,v);
   var n=Math.round(num(v)), c=clamp(n,lo,hi);
-  /* v4.7.4: 개인 추가 대출 칸에 넣은 금액은 '목록 입주용 + 시뮬 추가분' 총액이다. */
   if(id==='simExtra') state.settings.additionalLoanSim=Math.max(0, c-lo);
+  else if(id==='simProfit') state.settings.stockProfitSim=c-stockValueNow();
   else state.settings[key]=c;
   commitSummary();
   if(c!==n) toast('조절 범위는 '+fmtWon(lo)+' ~ '+fmtWon(hi)+'입니다');
@@ -2915,6 +3045,7 @@ function handleDelete(btn){
   var name=arr[idx].name||arr[idx].label||'';
   resetDelPending();
   arr.splice(idx,1);
+  if(kind==='loans' && state.loans.length) state.settings.loanBalance=loanOutstanding();
   commit();
   toast(name?('“'+name+'”을(를) 삭제했습니다'):'삭제했습니다');
 }
@@ -2924,57 +3055,133 @@ $$('.view').forEach(function(v){ v.addEventListener('click',function(e){
   else resetDelPending();   /* 다른 곳을 누르면 확인 취소 */
 });});
 
-/* ----------------------------------------------------------- 대출 추가 */
-function prevBalance(){
-  var ls=state.loans.slice().sort(sortByDate);
+/* ----------------------------------------------------------- 대출 추가/수정 (v4.8) */
+var editingLoanId=null;
+function prevBalance(dateStr, excludeId){
+  var target=parseDate(dateStr);
+  var ls=state.loans.slice().filter(function(l){ return !excludeId || l.id!==excludeId; }).sort(sortByDate);
+  if(target){
+    var before=ls.filter(function(l){ var d=parseDate(l.date); return d && d<=target; });
+    if(before.length){
+      var lastB=before[before.length-1];
+      return lastB.balance!=null?num(lastB.balance):num(state.settings.loanBalance);
+    }
+  }
   return ls.length?num(ls[ls.length-1].balance!=null?ls[ls.length-1].balance:0):num(state.settings.loanBalance);
 }
+function resetLoanForm(){
+  editingLoanId=null;
+  $('#lnDate').value=''; $('#lnPrincipal').value=''; $('#lnInterest').value='';
+  $('#lnBalance').value=''; $('#lnMemo').value=''; $('#lnBalance').dataset.touched='';
+  $('#lnSave').textContent='저장';
+  $('#loanForm').classList.add('hidden');
+}
 $('#btnAddLoan').addEventListener('click',function(){
-  $('#loanForm').classList.toggle('hidden');
-  if(!$('#loanForm').classList.contains('hidden')){
-    if(!$('#lnDate').value) $('#lnDate').value=ymd(new Date());
-    $('#lnPreview').textContent='직전 잔액 '+fmtWon(prevBalance());
-  }
+  if(!$('#loanForm').classList.contains('hidden')){ resetLoanForm(); return; }
+  resetLoanForm();
+  $('#lnDate').value=ymd(new Date());
+  $('#lnPreview').textContent='직전 잔액 '+fmtWon(prevBalance($('#lnDate').value));
+  $('#loanForm').classList.remove('hidden');
 });
-$('#lnCancel').addEventListener('click',function(){ $('#loanForm').classList.add('hidden'); });
-['#lnPrincipal','#lnInterest'].forEach(function(id){
-  $(id).addEventListener('input',function(){ updateLoanPreview(); });
+$('#lnCancel').addEventListener('click',resetLoanForm);
+['#lnDate','#lnPrincipal','#lnInterest'].forEach(function(id){
+  $(id).addEventListener('input',updateLoanPreview);
 });
 function updateLoanPreview(){
+  var pb=prevBalance($('#lnDate').value, editingLoanId);
   var p=num($('#lnPrincipal').value), i=num($('#lnInterest').value);
   var b=$('#lnBalance');
-  if(b.dataset.touched!=='1'){ b.value=comma(prevBalance()-p); }
-  $('#lnPreview').textContent='합계 '+fmtWon(p+i)+' · 직전 잔액 '+fmtWon(prevBalance());
+  if(b.dataset.touched!=='1'){ b.value=comma(Math.max(0, pb-p)); }
+  $('#lnPreview').textContent='합계 '+fmtWon(p+i)+' · 직전 잔액 '+fmtWon(pb);
 }
 $('#lnBalance').addEventListener('input',function(){ this.dataset.touched='1'; });
+$('#loanList').addEventListener('click',function(e){
+  var ed=e.target.closest('[data-ln-edit]');
+  if(!ed) return;
+  if(!editMode){ toast('오른쪽 위 편집을 켜야 수정할 수 있습니다'); return; }
+  var l=state.loans.filter(function(x){ return x.id===ed.getAttribute('data-ln-edit'); })[0];
+  if(!l) return;
+  editingLoanId=l.id;
+  $('#lnDate').value=l.date||'';
+  $('#lnPrincipal').value=num(l.principal)?comma(l.principal):'';
+  $('#lnInterest').value=num(l.interest)?comma(l.interest):'';
+  $('#lnBalance').value=l.balance==null?'':comma(l.balance);
+  $('#lnBalance').dataset.touched='1';
+  $('#lnMemo').value=l.memo||'';
+  $('#lnSave').textContent='수정 저장';
+  $('#lnPreview').textContent='합계 '+fmtWon(num(l.principal)+num(l.interest));
+  $('#loanForm').classList.remove('hidden');
+});
 $('#lnSave').addEventListener('click',function(){
   var date=$('#lnDate').value||ymd(new Date());
   var p=num($('#lnPrincipal').value), i=num($('#lnInterest').value);
   if(p<=0 && i<=0){ toast('상환 원금이나 이자를 입력하세요'); return; }
-  var bal=$('#lnBalance').value===''?(prevBalance()-p):num($('#lnBalance').value);
-  state.loans.push({id:uid(), date:date, principal:p, interest:i, balance:bal, rate:null, memo:($('#lnMemo').value||'').trim()});
-  state.settings.loanBalance=bal;
-  $('#lnPrincipal').value=''; $('#lnInterest').value=''; $('#lnBalance').value=''; $('#lnMemo').value=''; $('#lnBalance').dataset.touched='';
-  $('#loanForm').classList.add('hidden');
-  commit(); toast('상환 내역을 추가했습니다');
+  var pb=prevBalance(date, editingLoanId);
+  var bal=$('#lnBalance').value===''?Math.max(0, pb-p):num($('#lnBalance').value);
+  var wasEdit=!!editingLoanId;
+  if(wasEdit){
+    var idx=state.loans.findIndex(function(x){ return x.id===editingLoanId; });
+    if(idx<0){ resetLoanForm(); toast('수정할 내역을 찾지 못했습니다'); return; }
+    state.loans[idx]=Object.assign({}, state.loans[idx], {date:date, principal:p, interest:i, balance:bal, memo:($('#lnMemo').value||'').trim()});
+  }else{
+    state.loans.push({id:uid(), date:date, principal:p, interest:i, balance:bal, rate:null, memo:($('#lnMemo').value||'').trim()});
+  }
+  state.settings.loanBalance=loanOutstanding();
+  resetLoanForm();
+  commit(); toast(wasEdit?'상환 내역을 수정했습니다':'상환 내역을 추가했습니다');
 });
 
 /* v4.1: '월별 투입' 입력 화면은 제거됐습니다. state.monthly와 시트 동기화 payload는
    기존 시트 데이터 보존을 위해 그대로 유지합니다. */
 
-/* ----------------------------------------------------------- 주식 */
-$('#btnAddStock').addEventListener('click',function(){ $('#stockForm').classList.toggle('hidden'); });
-$('#stCancel').addEventListener('click',function(){ $('#stockForm').classList.add('hidden'); });
+/* ----------------------------------------------------------- 주식 추가/수정 (v4.8) */
+var editingStockId=null;
+function resetStockForm(){
+  editingStockId=null;
+  $('#stName').value=''; $('#stQty').value=''; $('#stAvg').value=''; $('#stCur').value=''; $('#stMemo').value='';
+  $('#stSave').textContent='저장';
+  $('#stockForm').classList.add('hidden');
+}
+$('#btnAddStock').addEventListener('click',function(){
+  if(!$('#stockForm').classList.contains('hidden')){ resetStockForm(); return; }
+  resetStockForm();
+  $('#stockForm').classList.remove('hidden');
+  $('#stName').focus();
+});
+$('#stCancel').addEventListener('click',resetStockForm);
+$('#stockList').addEventListener('click',function(e){
+  var ed=e.target.closest('[data-st-edit]');
+  if(!ed) return;
+  if(!editMode){ toast('오른쪽 위 편집을 켜야 수정할 수 있습니다'); return; }
+  var r=state.stocks.filter(function(x){ return x.id===ed.getAttribute('data-st-edit'); })[0];
+  if(!r) return;
+  editingStockId=r.id;
+  $('#stName').value=r.name||'';
+  $('#stQty').value=num(r.qty)?String(r.qty):'';
+  $('#stAvg').value=num(r.avgPrice)?comma(r.avgPrice):'';
+  $('#stCur').value=r.currentPrice==null?'':comma(r.currentPrice);
+  $('#stMemo').value=r.memo||'';
+  $('#stSave').textContent='수정 저장';
+  $('#stockForm').classList.remove('hidden');
+  $('#stName').focus();
+});
 $('#stSave').addEventListener('click',function(){
   var name=($('#stName').value||'').trim();
   var q=num($('#stQty').value);
   if(!name){ toast('종목명을 입력하세요'); return; }
   if(q<=0){ toast('수량을 입력하세요'); return; }
   var cur=$('#stCur').value===''?null:num($('#stCur').value);
-  state.stocks.push({id:uid(), name:name, qty:q, avgPrice:num($('#stAvg').value), currentPrice:cur, memo:($('#stMemo').value||'').trim()});
-  $('#stName').value=''; $('#stQty').value=''; $('#stAvg').value=''; $('#stCur').value=''; $('#stMemo').value='';
-  $('#stockForm').classList.add('hidden');
-  commit(); toast('종목을 추가했습니다');
+  var item={id:editingStockId||uid(), name:name, qty:q, avgPrice:num($('#stAvg').value), currentPrice:cur, memo:($('#stMemo').value||'').trim()};
+  var wasEdit=!!editingStockId;
+  if(wasEdit){
+    var idx=state.stocks.findIndex(function(x){ return x.id===editingStockId; });
+    if(idx<0){ resetStockForm(); toast('수정할 종목을 찾지 못했습니다'); return; }
+    state.stocks[idx]=item;
+  }else{
+    state.stocks.push(item);
+  }
+  resetStockForm();
+  commit(); toast(wasEdit?'종목을 수정했습니다':'종목을 추가했습니다');
 });
 
 /* ----------------------------------------------------------- 개인대출 (v4 / v4.6)
@@ -3070,6 +3277,8 @@ function setEditMode(on){
     $$('.view .form').forEach(function(f){ f.classList.add('hidden'); });
     if(typeof resetPersonalForm==='function') resetPersonalForm();
     if(typeof resetScheduleForm==='function') resetScheduleForm();
+    if(typeof resetLoanForm==='function') resetLoanForm();
+    if(typeof resetStockForm==='function') resetStockForm();
   }
 }
 $('#btnEditMode').addEventListener('click',function(){
@@ -3084,8 +3293,14 @@ function openSettings(){
   $('#cfDate').value=s.moveInDate||'';
   $('#cfDeposit').value=num(s.expectedDeposit)?comma(s.expectedDeposit):'';
   $('#cfLoan').value=num(s.loanBalance)?comma(s.loanBalance):'';
-  $('#cfStockValue').value=stockValueNow()?comma(stockValueNow()):'';
-  $('#cfStockProfit').value=simProfit()?comma(simProfit()):'';
+  var stHasList=state.stocks.length>0;
+  var cfSv=$('#cfStockValue');
+  cfSv.value=stockValueNow()?comma(stockValueNow()):'';
+  cfSv.readOnly=stHasList;
+  cfSv.classList.toggle('ro', stHasList);
+  cfSv.title=stHasList?'보유 종목 합계로 자동 계산됩니다':'';
+  var cfProf=num(s.stockTargetProfit);
+  $('#cfStockProfit').value=cfProf?comma(cfProf):'';
   $('#cfMonthly').value=num(s.monthlyInvest)?comma(s.monthlyInvest):'';
   $('#cfNewLoan').value=num(s.newLoanAtMoveIn)?comma(s.newLoanAtMoveIn):'';
   $('#cfAcqTax').value=num(s.acquisitionTax)?comma(s.acquisitionTax):'';
@@ -3114,12 +3329,13 @@ $('#btnSaveSettings').addEventListener('click',function(){
   s.moveInDate=$('#cfDate').value||'';
   s.expectedDeposit=num($('#cfDeposit').value);
   s.loanBalance=num($('#cfLoan').value);
-  s.stockValue=num($('#cfStockValue').value);
+  if(!state.stocks.length) s.stockValue=num($('#cfStockValue').value);
   s.stockTargetProfit=num($('#cfStockProfit').value);
   s.stockProfitSim=null;            // 시뮬레이터 값은 기본값 저장 때 초기화(월 투입과 같은 규칙)
   s.monthlyInvest=num($('#cfMonthly').value);
   s.monthlyInvestSim=null;
   s.newLoanAtMoveIn=num($('#cfNewLoan').value);
+  s.newLoanAtMoveInSim=null;
   s.acquisitionTax=num($('#cfAcqTax').value);
   s.deferredInterest=num($('#cfDeferInt').value);
   s.additionalLoanSim=num($('#cfExtraLoan').value);
@@ -3212,7 +3428,7 @@ function isBlank(o){
   if(!o) return true;
   var s=o.settings||{};
   var has=num(s.goalAmount)||num(s.expectedDeposit)||num(s.loanBalance)||num(s.stockTargetProfit)||num(s.stockValue)||
-    num(s.monthlyInvest)||num(s.newLoanAtMoveIn)||num(s.monthlyInvestSim)||num(s.stockProfitSim)||(s.moveInDate?1:0)||
+    num(s.monthlyInvest)||num(s.newLoanAtMoveIn)||num(s.newLoanAtMoveInSim)||num(s.monthlyInvestSim)||num(s.stockProfitSim)||(s.moveInDate?1:0)||
     num(s.acquisitionTax)||num(s.deferredInterest)||num(s.additionalLoanSim);
   if(has) return false;
   return !((o.loans||[]).length||(o.schedule||[]).length||(o.monthly||[]).length||(o.stocks||[]).length||(o.extraLoans||[]).length);
@@ -3278,6 +3494,7 @@ function buildPayload(sentAt){
       monthlyInvest:num(state.settings.monthlyInvest),
       monthlyInvestSim:state.settings.monthlyInvestSim==null?null:num(state.settings.monthlyInvestSim),
       newLoanAtMoveIn:num(state.settings.newLoanAtMoveIn),
+      newLoanAtMoveInSim:state.settings.newLoanAtMoveInSim==null?null:num(state.settings.newLoanAtMoveInSim),
       acquisitionTax:num(state.settings.acquisitionTax),
       deferredInterest:num(state.settings.deferredInterest),
       additionalLoanSim:num(state.settings.additionalLoanSim),
@@ -3324,6 +3541,11 @@ function stateFromRemote(d, keepLocalV4){
   });
   if(s.moveInDate) incoming.settings.moveInDate=String(s.moveInDate);
   if(s.stockProfitSim!==undefined && s.stockProfitSim!==null && s.stockProfitSim!=='') incoming.settings.stockProfitSim=num(s.stockProfitSim);
+  if(s.newLoanAtMoveInSim!==undefined && s.newLoanAtMoveInSim!==null && s.newLoanAtMoveInSim!=='') incoming.settings.newLoanAtMoveInSim=num(s.newLoanAtMoveInSim);
+  /* v4.8 반영 보완: 시트 '설정' 탭에는 아직 이 키(신규주담대 시뮬)가 없어 불러오기마다 이 기기의
+     시뮬레이터 값이 조용히 초기값으로 돌아갔다. 시트가 값을 주지 않으면 이 기기 값을 지킨다. */
+  else if(keepLocal && state.settings.newLoanAtMoveInSim!=null && state.settings.newLoanAtMoveInSim!=='')
+    incoming.settings.newLoanAtMoveInSim=num(state.settings.newLoanAtMoveInSim);
   ['acquisitionTax','deferredInterest','additionalLoanSim'].forEach(function(k){
     if(s[k]!==undefined && s[k]!==null && s[k]!=='') incoming.settings[k]=num(s[k]);
     else if(keepLocal) incoming.settings[k]=num(state.settings[k]);   /* 시트에 없는 항목은 이 기기 값 유지 */
@@ -3392,29 +3614,38 @@ function pullFromSheet(opts){
       syncUI('wait','이 기기 내용이 더 최신입니다. 시트로 보내는 중…');
       return {applied:false, reason:'local-newer'};
     }
-    if(explicit && !isBlank(state) && remoteTs && localTs>remoteTs+2000){
-      if(!window.confirm('이 기기에 더 최근에 저장된 내용이 있습니다. 시트 내용으로 바꾸면 이 기기의 내용이 사라집니다. 계속할까요?')){
-        syncUI('ok','시트 내용을 적용하지 않았습니다. 이 기기 내용은 그대로입니다.');
-        return {applied:false, reason:'declined'};
+    function applyPulled(){
+      if(sync.dirty && !opts.force){
+        sync.remoteSavedAt=remSaved; sync.lastOkAt=Date.now();
+        if(autoSync) scheduleAutoPush(600);
+        return {applied:false, reason:'local-dirty'};
       }
+      savePrev('시트에서 불러오기');
+      state=stateFromRemote(d);
+      sync.remoteSavedAt=remSaved;
+      sync.dirty=false; sync.error=''; sync.lastOkAt=Date.now();
+      sync.lastAppliedAt=Date.now();
+      persistNow(remSaved);   // 기준 시각을 시트 값으로 맞춰 되돌림(push)이 생기지 않게
+      renderAll();
+      syncUI('ok','시트에서 불러왔습니다 · 상환 '+state.loans.length+' · 일정 '+state.schedule.length+
+        ' · 종목 '+state.stocks.length+' · '+timeLabel());
+      if(opts.verbose) toast('시트에서 불러왔습니다'); else flashSync('시트에서 새 내용을 불러왔습니다 · '+timeLabel(),'ok');
+      return {applied:true, savedAt:remSaved, counts:['loans','schedule','monthly','stocks'].map(function(k){return state[k].length;})};
     }
-
-    if(sync.dirty && !opts.force){
-      sync.remoteSavedAt=remSaved; sync.lastOkAt=Date.now();
-      if(autoSync) scheduleAutoPush(600);
-      return {applied:false, reason:'local-dirty'};
+    if(explicit && !isBlank(state) && remoteTs && localTs>remoteTs+2000){
+      return confirmSheet({
+        title:'시트 내용으로 덮어쓸까요?',
+        desc:'이 기기에 더 최근에 저장된 내용이 있습니다. 시트 내용으로 바꾸면 이 기기의 최신 내용이 사라집니다.',
+        okText:'시트 내용 적용', danger:true
+      }).then(function(ok){
+        if(!ok){
+          syncUI('ok','시트 내용을 적용하지 않았습니다. 이 기기 내용은 그대로입니다.');
+          return {applied:false, reason:'declined'};
+        }
+        return applyPulled();
+      });
     }
-    savePrev('시트에서 불러오기');
-    state=stateFromRemote(d);
-    sync.remoteSavedAt=remSaved;
-    sync.dirty=false; sync.error=''; sync.lastOkAt=Date.now();
-    sync.lastAppliedAt=Date.now();
-    persistNow(remSaved);   // 기준 시각을 시트 값으로 맞춰 되돌림(push)이 생기지 않게
-    renderAll();
-    syncUI('ok','시트에서 불러왔습니다 · 상환 '+state.loans.length+' · 일정 '+state.schedule.length+
-      ' · 종목 '+state.stocks.length+' · '+timeLabel());
-    if(opts.verbose) toast('시트에서 불러왔습니다'); else flashSync('시트에서 새 내용을 불러왔습니다 · '+timeLabel(),'ok');
-    return {applied:true, savedAt:remSaved, counts:['loans','schedule','monthly','stocks'].map(function(k){return state[k].length;})};
+    return applyPulled();
   }).catch(function(err){
     sync.lastPullAt=Date.now();
     sync.error=String((err&&err.message)||err||'알 수 없는 오류');
@@ -3625,17 +3856,26 @@ $('#btnSheetSave').addEventListener('click',function(){
     return;
   }
   storeUrl(info.url);
-  if(!window.confirm('이 기기의 내용으로 구글 시트를 덮어씁니다. 계속할까요?')) return;
-  pushToSheet({verbose:true, manual:true});
+  confirmSheet({
+    title:'구글 시트를 덮어쓸까요?',
+    desc:'이 기기의 현재 내용으로 구글 시트 데이터를 덮어씁니다.',
+    okText:'시트로 저장', danger:true
+  }).then(function(ok){ if(ok) pushToSheet({verbose:true, manual:true}); });
 });
 $('#btnSheetDisconnect').addEventListener('click',function(){
-  if(!window.confirm('이 기기에서 구글 시트 연결만 해제합니다. 시트의 자료와 이 기기의 자료는 그대로 남습니다. 계속할까요?')) return;
-  storeUrl('');
-  sync.remoteSavedAt=null; sync.dirty=false; clearTimeout(sync.pushTimer);
-  $('#cfScriptUrl').value='';
-  setUrlHint('',null);
-  syncUI('none','구글 시트 연결을 해제했습니다.');
-  toast('연결을 해제했습니다');
+  confirmSheet({
+    title:'구글 시트 연결을 해제할까요?',
+    desc:'이 기기에서 연결만 해제됩니다. 구글 시트와 이 기기의 기존 자료는 그대로 남습니다.',
+    okText:'연결 해제'
+  }).then(function(ok){
+    if(!ok) return;
+    storeUrl('');
+    sync.remoteSavedAt=null; sync.dirty=false; clearTimeout(sync.pushTimer);
+    $('#cfScriptUrl').value='';
+    setUrlHint('',null);
+    syncUI('none','구글 시트 연결을 해제했습니다.');
+    toast('연결을 해제했습니다');
+  });
 });
 $('#cfAutoSync').addEventListener('change',function(){
   autoSync=!!this.checked;
@@ -3709,14 +3949,20 @@ function renderPrevInfo(){
 $('#btnRestore').addEventListener('click',function(){
   var prev=readPrev();
   if(!prev){ toast('되돌릴 상태가 없습니다'); return; }
-  if(!window.confirm('덮어쓰기 직전 상태('+new Date(prev.at).toLocaleString('ko-KR')+')로 되돌릴까요? 지금 내용은 그 자리에 백업됩니다.')) return;
-  var keep=JSON.parse(JSON.stringify({at:new Date().toISOString(),label:'되돌리기 전',state:state}));
-  state=normalize(prev.state);
-  persistNow(null);
-  try{ localStorage.setItem(LS_PREV,JSON.stringify(keep)); }catch(e){}
-  renderAll(); renderPrevInfo();
-  toast('직전 상태로 되돌렸습니다');
-  markChanged();
+  confirmSheet({
+    title:'직전 상태로 되돌릴까요?',
+    desc:'덮어쓰기 직전 상태('+new Date(prev.at).toLocaleString('ko-KR')+')로 되돌립니다. 현재 내용은 그 자리에 다시 백업됩니다.',
+    okText:'되돌리기'
+  }).then(function(ok){
+    if(!ok) return;
+    var keep=JSON.parse(JSON.stringify({at:new Date().toISOString(),label:'되돌리기 전',state:state}));
+    state=normalize(prev.state);
+    persistNow(null);
+    try{ localStorage.setItem(LS_PREV,JSON.stringify(keep)); }catch(e){}
+    renderAll(); renderPrevInfo();
+    toast('직전 상태로 되돌렸습니다');
+    markChanged();
+  });
 });
 
 /* ----------------------------------------------------------- 백업 */
@@ -3793,9 +4039,15 @@ $('#btnDemoClear').addEventListener('click',function(){
   state=freshState(); commit(); toast('예시 데이터를 지웠습니다');
 });
 $('#btnReset').addEventListener('click',function(){
-  if(!window.confirm('이 기기에 저장된 모든 입력값을 지웁니다. 계속할까요? (직전 상태는 백업해 둡니다)')) return;
-  savePrev('전체 삭제 전');
-  state=freshState(); commit(); closeSettings(); toast('모두 지웠습니다');
+  confirmSheet({
+    title:'모든 데이터를 삭제할까요?',
+    desc:'이 기기에 저장된 모든 입력값을 지웁니다. 직전 상태는 자동으로 백업해 둡니다.',
+    okText:'전체 삭제', danger:true
+  }).then(function(ok){
+    if(!ok) return;
+    savePrev('전체 삭제 전');
+    state=freshState(); commit(); closeSettings(); toast('모두 지웠습니다');
+  });
 });
 
 /* ----------------------------------------------------------- 토스 슬라이더 채움
