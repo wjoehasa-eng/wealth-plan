@@ -3389,9 +3389,10 @@ function acqTaxCalc(base,big85,house){
   if(house==='2in'){ rate=0.08; eduRate=0.004; farmRate=big85?0.006:0; kind='2주택 중과 8%'; }
   else if(house==='3'){ rate=0.12; eduRate=0.004; farmRate=big85?0.010:0; kind='3주택 이상 중과 12%'; }
   else{
-    if(base>0 && base<=600000000) rate=0.01;
-    else if(base<=900000000) rate=Math.round(((base/1e8)*2/3-3)*1e4)/1e6;   /* 6~9억 비례(세율 소수 넷째자리) */
-    else rate=base>0?0.03:0;
+    if(base<=0) rate=0;
+    else if(base<=600000000) rate=0.01;
+    else if(base<=900000000) rate=Math.max(0,Math.round(((base/1e8)*2/3-3)*1e4)/1e6);   /* 6~9억 비례(세율 소수 넷째자리) */
+    else rate=0.03;
     farmRate=big85?0.002:0;
   }
   var tax=Math.round(base*rate);
