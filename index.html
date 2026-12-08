@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  입주 자금관리 — 설치형 웹앱(PWA) v4.8.0
+  입주 자금관리 — 설치형 웹앱(PWA) v4.8.1
   · 이 파일에는 어떤 개인 정보도 들어 있지 않습니다. (모든 값 0, 목록 비어 있음)
   · 데이터는 ① 이 기기 브라우저(localStorage) ② 본인 구글 시트(Apps Script)에만 저장됩니다.
   · 처음 사용: 화면 오른쪽 위 ⚙ → '기본 값' 입력, 또는 '구글 시트 연결'에서
@@ -82,6 +82,12 @@
         ⑤ 대출상환·주식 목록 수정(✎) 기능 및 과거 날짜 입력 시 직전 잔액 보정, 설정 창 종목 보유 시 주식 평가금 읽기 전용 처리.
         ⑥ 시뮬레이터·가상 시소 단일 카드(세그먼트 탭) 통합, 자금 구조 기본 접힘, 대출현황 중복 KPI 제거.
         ⑦ 워터폴 차트 폰트 확대·부족 구간 빗금 시각화, 잠금 UI 경량화, 히어로 진행바 상태 색상, PC 탭바 하단 비침 방지.
+  · v4.8.1: ① 시기별 현금(phaseCashPlan)에서 주담대 여유분은 분양 잔금·입주 시 현금 자납까지만 충당한다.
+        취득세·등기비·중도금 후불이자는 '현금 전용'으로 분리해 주담대로 충당되는 착시를 없앴고,
+        잔금을 덮고도 남는 주담대는 취득세·부대비용에 쓸 수 없다고 경고로 안내한다.
+        ② 설정에 '취득세 자동 계산 도우미' — 분양가·전용면적(85㎡ 기준)·주택 수로 2026 지방세법 세율
+        (1주택·2주택 조정 외 1~3%, 2주택 조정 8%, 3주택 이상 12% + 지방교육세 + 85㎡ 초과 농특세)과
+        등기·인지·법무사 비용을 더해 미리 보여 주고, '계산값 적용'으로 취득세·등기비 칸을 채운다.
 -->
 <html lang="ko">
 <head>
@@ -587,6 +593,49 @@ body.edit-mode .row .pill[data-sc-toggle]{box-shadow:inset 0 0 0 1.5px color-mix
 .btn-row .btn{flex:1;min-width:0;overflow-wrap:break-word}
 .note{font-size:12.5px;color:var(--sub);line-height:1.6;font-weight:500;word-break:keep-all}
 .note b{color:var(--ink2);font-weight:700}
+
+/* ---------------------------------------------------------------- 취득세 자동 계산 도우미 (v4.8.1) */
+.acq{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
+.acq-toggle{
+  width:100%;border:0;background:transparent;display:flex;align-items:center;gap:7px;
+  padding:13px 14px;min-height:48px;font-size:13.5px;font-weight:800;color:var(--ink);letter-spacing:-.3px;text-align:left
+}
+.acq-toggle .chev{
+  margin-left:auto;width:7px;height:7px;flex:0 0 auto;
+  border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);
+  transform:rotate(45deg);transition:transform .2s
+}
+.acq.open .acq-toggle .chev{transform:rotate(-135deg)}
+.acq-toggle em{font-style:normal;font-size:10.5px;font-weight:700;color:var(--sub);letter-spacing:-.1px}
+.acq-body{padding:0 14px 14px;border-top:1px solid var(--line2)}
+.acq-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 8px;padding-top:12px}
+.acq-grid .full{grid-column:1/-1}
+.acq-grid label{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin-bottom:6px;letter-spacing:-.2px}
+.acq-grid input,.acq-grid select{
+  width:100%;min-width:0;padding:11px 12px;border:1.5px solid transparent;border-radius:12px;
+  background:var(--bg);color:var(--ink);font-size:15px;font-weight:600;letter-spacing:-.2px
+}
+.acq-grid select{font-size:13.5px}
+.acq-grid input:focus,.acq-grid select:focus{
+  outline:none;border-color:var(--accent);background:var(--card);box-shadow:0 0 0 3px rgba(49,130,246,.12)
+}
+.acq-res{margin-top:12px;padding:12px 13px;border-radius:14px;background:var(--line2)}
+.acq-res .r{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:3px 0;font-size:12.5px;color:var(--ink2);font-weight:600;letter-spacing:-.1px}
+.acq-res .r b{font-variant-numeric:tabular-nums;font-weight:800;color:var(--ink);white-space:nowrap}
+.acq-res .r.tot{border-top:1px solid var(--line);margin-top:5px;padding-top:9px;font-size:13px;color:var(--ink)}
+.acq-res .r.tot b{font-size:17px;letter-spacing:-.4px;color:var(--accent)}
+.acq-res .r .k2{min-width:0;word-break:keep-all}
+.acq-empty{font-size:12.5px;color:var(--sub);font-weight:600;line-height:1.6}
+.acq-apply{margin-top:12px}
+.acq-note{margin-top:9px;font-size:11.5px;color:var(--sub);line-height:1.55;font-weight:500;word-break:keep-all}
+.pc-pill{
+  display:inline-block;margin-left:5px;padding:2px 7px;border-radius:99px;
+  background:var(--warn-soft);color:var(--warn);font-size:10.5px;font-weight:800;vertical-align:1px;letter-spacing:-.1px
+}
+.pc-warn{
+  margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--warn-soft);color:var(--warn);
+  font-size:12.5px;font-weight:700;line-height:1.6;word-break:keep-all
+}
 
 /* ---------------------------------------------------------------- 탭바 */
 .tabbar{
@@ -1151,6 +1200,31 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
         <div><label>신규·승계 주담대</label><input id="cfNewLoan" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>취득세·등기비</label><input id="cfAcqTax" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>중도금 후불이자</label><input id="cfDeferInt" class="money" inputmode="numeric" placeholder="0"></div>
+        <div class="full acq" id="acqBox">
+          <button type="button" class="acq-toggle" id="acqToggle" aria-expanded="false" aria-controls="acqBody">
+            🧮 취득세 자동 계산 도우미 <em>2026 지방세법</em><span class="chev" aria-hidden="true"></span>
+          </button>
+          <div class="acq-body" id="acqBody" hidden>
+            <div class="acq-grid">
+              <div class="full"><label for="acqBase">기준 금액 — 분양가 (비우면 목표 금액)</label><input id="acqBase" class="money" inputmode="numeric" placeholder="목표 금액"></div>
+              <div><label for="acqArea">전용면적</label>
+                <select id="acqArea"><option value="small">85㎡ 이하</option><option value="big">85㎡ 초과</option></select>
+              </div>
+              <div><label for="acqHouse">주택 수 (취득 시점)</label>
+                <select id="acqHouse">
+                  <option value="1">1주택</option>
+                  <option value="2out">2주택 (조정 외)</option>
+                  <option value="2in">2주택 (조정)</option>
+                  <option value="3">3주택 이상</option>
+                </select>
+              </div>
+              <div class="full"><label for="acqReg">등기·인지·법무사 (비우면 0)</label><input id="acqReg" class="money" inputmode="numeric" value="2,500,000" placeholder="0"></div>
+            </div>
+            <div class="acq-res" id="acqResult"></div>
+            <div class="btn-row acq-apply"><button type="button" class="btn primary" id="acqApply">계산값 적용</button></div>
+            <div class="acq-note">취득세율은 6억 이하 1% · 6~9억 1~3% 비례 · 9억 초과 3%이고, 여기에 지방교육세(취득세의 10%)와 85㎡ 초과일 때만 농어촌특별세 0.2%가 붙습니다. 2주택(조정대상지역)은 8%, 3주택 이상은 12% 중과에 지방교육세 0.4%·농특세 0.6%·1.0%가 붙습니다. 실제 고지액은 취득가액·감면·지자체 판단에 따라 달라질 수 있습니다.</div>
+          </div>
+        </div>
         <div><label>주식 평가금 (도미노 총액)</label><input id="cfStockValue" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>목표 추가 수익</label><input id="cfStockProfit" class="money" inputmode="numeric" placeholder="0"></div>
         <div><label>예상 월평균 투입</label><input id="cfMonthly" class="money" inputmode="numeric" placeholder="0"></div>
@@ -1247,7 +1321,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
     </div>
 
     <div class="sec" style="text-align:center">
-      <div class="note">입주 자금관리 v4.8.0 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
+      <div class="note">입주 자금관리 v4.8.1 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
     </div>
   </div>
 </div>
@@ -1274,7 +1348,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 /* ----------------------------------------------------------- 유틸 */
 var LS_STATE='wealthplan.state.v1', LS_URL='wealthplan.sheetUrl.v1';
 var LS_PREV='wealthplan.prevState.v1';   // 덮어쓰기 직전 상태(한 단계 되돌리기)
-var APP_VERSION='4.8.0';
+var APP_VERSION='4.8.1';
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function num(v){
@@ -2161,14 +2235,16 @@ function phaseCashPlan(c){
     if(f==='대출') loanSum+=num(x.amount);
     else if(f==='잔금') balanceSum+=num(x.amount);
   });
-  var feeSum=c.acqTax+c.deferInt;
+  var feeSum=c.acqTax+c.deferInt;                  // 취득세·등기비·중도금 후불이자 — 현금 전용(주담대 충당 불가)
   var loanNeed=c.loanOut+loanSum;                  // 주담대로 갚·충당해야 할 대출 총액
   var loanCovered=Math.min(loanNeed,c.newLoan);
   var loanOver=Math.max(0,loanNeed-c.newLoan);
-  var loanSurplus=Math.max(0,c.newLoan-loanNeed);  // 주담대가 남으면 잔금·취득세에 먼저 쓴다
-  var moveInBill=balanceSum+moveInOtherCash+feeSum;
-  var coveredBySurplus=Math.min(loanSurplus,moveInBill);
-  var cashAtMoveIn=loanOver+Math.max(0,moveInBill-coveredBySurplus);
+  var loanSurplus=Math.max(0,c.newLoan-loanNeed);  // v4.8.1: 주담대 여유분은 분양 대금(잔금·입주 시 현금 자납)까지만 쓴다
+  var housingBill=balanceSum+moveInOtherCash;      // 분양 잔금 등 입주 때 현금으로 낼 집값
+  var coveredBySurplus=Math.min(loanSurplus,housingBill);
+  var housingCash=Math.max(0,housingBill-coveredBySurplus);   // 잔금 중 현금으로 내야 하는 몫
+  var loanSurplusLeft=Math.max(0,loanSurplus-housingBill);    // 잔금을 덮고도 남는 주담대 — 취득세에 쓸 수 없음
+  var cashAtMoveIn=loanOver+housingCash+feeSum;    // 취득세·부대비용은 항상 현금으로 더한다
   var pureCash=cashAtMoveIn-c.deposit;             // 전세금 회수를 빼고 내가 모아야 하는 순수 현금
   var salaryToMoveIn=c.future;
   var credit=c.extraLoan+c.personalHouse;          // 개인 추가 대출 (입주용) — 대출현황 '입주용' + 시뮬레이터
@@ -2186,6 +2262,7 @@ function phaseCashPlan(c){
     credit:credit, money:money, needTotal:needTotal, loanSum:loanSum, loanNeed:loanNeed,
     loanCovered:loanCovered, loanOver:loanOver, loanSurplus:loanSurplus, newLoan:c.newLoan,
     balanceSum:balanceSum, moveInOtherCash:moveInOtherCash, feeSum:feeSum, cashAtMoveIn:cashAtMoveIn, deposit:c.deposit, pureCash:pureCash,
+    housingBill:housingBill, coveredBySurplus:coveredBySurplus, housingCash:housingCash, loanSurplusLeft:loanSurplusLeft,
     moveInCash:moveInCash, spareAtMoveIn:spareAtMoveIn, shortfall:shortfall, bridgeDiff:bridgeDiff,
     cashSpare:cashSpare, needSide:needSide, moneySide:moneySide,
     monthly:c.monthly, months:c.months, hasSchedule:list.length>0};
@@ -2248,17 +2325,30 @@ function renderPhaseCash(){
     h.push('<div class="pc-foot">설정에서 입주 목표일을 넣으면 잔금·취득세까지 계산합니다.</div>');
   }else{
     h.push('<div class="pc-line"><span class="k">월급 반영 후 필요한 현금</span><span class="v">'+fmtWon(p.moveInCash)+'</span></div>');
-    h.push('<div class="pc-sub">잔금·취득세 등 '+fmtWon(Math.max(0,p.cashAtMoveIn))+' − 전세금 '+fmtWon(p.deposit)+' − 입주까지 월급 '+fmtWon(p.salaryToMoveIn)+
+    h.push('<div class="pc-sub">입주 때 낼 돈 '+fmtWon(Math.max(0,p.cashAtMoveIn))+' − 전세금 '+fmtWon(p.deposit)+' − 입주까지 월급 '+fmtWon(p.salaryToMoveIn)+
       (p.spareAtMoveIn>0?(' → 월급 '+fmtWon(p.spareAtMoveIn)+' 남음'):'')+'</div>');
+    /* v4.8.1: 분양 대금(잔금 등)과 취득세·부대비용(현금 전용)을 나눠 보여 준다 */
+    h.push('<div class="pc-line"><span class="k">분양 대금 (잔금·입주 시 현금 자납)</span><span class="v">'+fmtWon(p.housingBill)+'</span></div>');
+    h.push('<div class="pc-sub">'+(p.housingBill>0
+      ? ('주담대 여유 '+fmtWon(p.coveredBySurplus)+' 충당 → 현금 '+fmtWon(p.housingCash))
+      : '잔금·입주 시 현금 자납 일정이 없습니다')+'</div>');
+    if(p.feeSum>0){
+      h.push('<div class="pc-line"><span class="k">취득세·등기비·후불이자<span class="pc-pill">현금 전용</span></span><span class="v">'+fmtWon(p.feeSum)+'</span></div>');
+      h.push('<div class="pc-sub">주담대로 낼 수 없습니다 — 현금으로 준비합니다</div>');
+    }
+    if(p.loanOver>0) h.push('<div class="pc-sub">기존 대출 중 신규 주담대로 못 덮은 '+fmtWon(p.loanOver)+'도 현금입니다</div>');
+    if(p.loanSurplusLeft>0) h.push('<div class="pc-warn">주담대에서 잔금을 덮고도 '+fmtWon(p.loanSurplusLeft)+'이 남습니다. 남는 주담대는 취득세·등기비·후불이자('+fmtWon(p.feeSum)+')에 쓸 수 없습니다 — 그 비용은 현금으로 내야 하니, 주담대를 그만큼 줄이는 편이 이자 부담이 적습니다.</div>');
     var tot=p.preTotal+p.moveInCash;
     h.push('<div class="pc-tag '+(short>0?'bad':'ok')+'">①+② '+fmtWon(tot)+' 필요 · '+
       (p.spareAtMoveIn>0?('주식 자산 '+fmtWon(p.stock)+(p.credit>0?(' + 개인 추가 대출 '+fmtWon(p.credit)):'')+' + 월급 잔여 '+fmtWon(p.spareAtMoveIn)):moneyLabel)+
       ' → '+(short>0?('부족 '+fmtWon(short)):('여유 '+fmtWon(-short)))+'</div>');
     h.push('<details class="dv"><summary>계산 자세히 보기</summary><div class="dv-body">');
     h.push(dvRow('① 입주 전 자납 합계', fmtWon(p.preTotal)));
-    h.push(dvRow('② 입주 때 낼 돈 (잔금·취득세 등)', fmtWon(p.cashAtMoveIn)));
-    h.push('<div class="n">· 주담대 초과분 '+fmtWon(p.loanOver)+' + 잔금 '+fmtWon(p.balanceSum)+(p.moveInOtherCash>0?(' + 입주 시 현금 자납 '+fmtWon(p.moveInOtherCash)):'')+' + 취득세·등기비 '+fmtWon(c.acqTax)+' + 후불이자 '+fmtWon(c.deferInt)+'</div>');
-    h.push('<div class="n">· 예정 중도금 대출 '+fmtWon(p.loanSum)+' + 기존 잔액 '+fmtWon(c.loanOut)+' = '+fmtWon(p.loanNeed)+' → 신규·승계 주담대 '+fmtWon(p.newLoan)+' 충당</div>');
+    h.push(dvRow('② 입주 때 낼 돈 (분양 대금 + 취득세·부대비용)', fmtWon(p.cashAtMoveIn)));
+    h.push('<div class="n">· 분양 대금 = 잔금 '+fmtWon(p.balanceSum)+(p.moveInOtherCash>0?(' + 입주 시 현금 자납 '+fmtWon(p.moveInOtherCash)):'')+' → 주담대 여유 '+fmtWon(p.coveredBySurplus)+' 충당 후 현금 <b>'+fmtWon(p.housingCash)+'</b></div>');
+    h.push('<div class="n">· 취득세·등기비 '+fmtWon(c.acqTax)+' + 중도금 후불이자 '+fmtWon(c.deferInt)+' = <b>'+fmtWon(p.feeSum)+'</b> — 현금 전용(주담대 충당 불가)</div>');
+    if(p.loanOver>0) h.push('<div class="n">· 기존 대출 중 신규 주담대로 못 덮은 금액 '+fmtWon(p.loanOver)+'도 현금에 더합니다</div>');
+    h.push('<div class="n">· 예정 중도금 대출 '+fmtWon(p.loanSum)+' + 기존 잔액 '+fmtWon(c.loanOut)+' = '+fmtWon(p.loanNeed)+' → 신규·승계 주담대 '+fmtWon(p.newLoan)+' 충당'+(p.loanSurplus>0?(' · 잔금에 쓴 여유 '+fmtWon(p.coveredBySurplus)+(p.loanSurplusLeft>0?(' · 남는 주담대 '+fmtWon(p.loanSurplusLeft)+'(취득세에 못 씀)'):'')):'')+'</div>');
     h.push(dvRow('− 전세금 회수', fmtWon(p.deposit)));
     h.push(dvRow('− 입주까지 월급 누적 ('+Math.round(p.months)+'개월 × '+fmtWon(p.monthly)+')', fmtWon(p.salaryToMoveIn)));
     h.push(dvRow('앞으로 낼 현금 합계', fmtWon(p.needSide)));
@@ -3287,6 +3377,93 @@ $('#btnEditMode').addEventListener('click',function(){
 });
 
 /* ----------------------------------------------------------- 설정 모달 */
+/* ----------------------------------------------------------- 취득세 자동 계산 (v4.8.1)
+   2026년 지방세법 주택 유상취득 세율.
+     · 1주택·2주택(조정대상지역 외): 1~3% 일반세율 + 지방교육세(취득세의 10%) + 85㎡ 초과 시 농특세 0.2%
+     · 2주택(조정대상지역) 8% / 3주택 이상(조정) 12% 중과 + 지방교육세 0.4% + 85㎡ 초과 시 농특세 0.6%·1.0%
+   기준 금액은 신규 분양이면 분양가(유상옵션 포함)입니다. */
+function acqTaxCalc(base,big85,house){
+  base=Math.max(0,Math.round(num(base)));
+  house=String(house||'1');
+  var rate=0, eduRate=0, farmRate=0, kind='일반세율';
+  if(house==='2in'){ rate=0.08; eduRate=0.004; farmRate=big85?0.006:0; kind='2주택 중과 8%'; }
+  else if(house==='3'){ rate=0.12; eduRate=0.004; farmRate=big85?0.010:0; kind='3주택 이상 중과 12%'; }
+  else{
+    if(base>0 && base<=600000000) rate=0.01;
+    else if(base<=900000000) rate=Math.round(((base/1e8)*2/3-3)*1e4)/1e6;   /* 6~9억 비례(세율 소수 넷째자리) */
+    else rate=base>0?0.03:0;
+    farmRate=big85?0.002:0;
+  }
+  var tax=Math.round(base*rate);
+  var eduTax=(house==='2in'||house==='3')?Math.round(base*eduRate):Math.round(tax*0.10);
+  var farmTax=Math.round(base*farmRate);
+  var total=tax+eduTax+farmTax;
+  return {base:base, house:house, big85:!!big85, kind:kind, rate:rate, tax:tax, eduTax:eduTax, farmTax:farmTax,
+    total:total, effRate:(base>0?total/base:0)};
+}
+function acqPct(dec){
+  var s=String(Math.round(dec*100*1e4)/1e4);
+  return s.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'')+'%';
+}
+function acqInputs(){
+  var b=$('#acqBase'), a=$('#acqArea'), h=$('#acqHouse'), g=$('#acqReg');
+  var base=b?num(b.value):0;
+  if(!base) base=num($('#cfGoal')?$('#cfGoal').value:0);      /* 비우면 목표 금액과 연동 */
+  return {base:base, big85:!!(a && a.value==='big'), house:h?h.value:'1', reg:g?num(g.value):0};
+}
+function acqPreview(){
+  var i=acqInputs(), r=acqTaxCalc(i.base,i.big85,i.house);
+  return {input:i, calc:r, reg:i.reg, applyTotal:r.total+i.reg};
+}
+function renderAcqPreview(){
+  var box=$('#acqResult'); if(!box) return;
+  var p=acqPreview(), r=p.calc, h=[];
+  if(!(r.base>0)){
+    box.innerHTML='<div class="acq-empty">기준 금액(분양가)을 넣으면 취득세와 등기비를 계산해 미리 보여 줍니다.</div>';
+    return;
+  }
+  h.push('<div class="r"><span class="k2">취득세 '+acqPct(r.rate)+' · '+esc(r.kind)+'</span><b>'+fmtWon(r.tax)+'</b></div>');
+  h.push('<div class="r"><span class="k2">지방교육세</span><b>'+fmtWon(r.eduTax)+'</b></div>');
+  if(p.input.big85) h.push('<div class="r"><span class="k2">농어촌특별세 (85㎡ 초과)</span><b>'+fmtWon(r.farmTax)+'</b></div>');
+  h.push('<div class="r"><span class="k2">등기·인지·법무사</span><b>'+fmtWon(p.reg)+'</b></div>');
+  h.push('<div class="r tot"><span class="k2">적용 금액 · 세금 '+acqPct(r.effRate)+'</span><b>'+fmtWon(p.applyTotal)+'</b></div>');
+  box.innerHTML=h.join('');
+}
+function acqPrefill(){
+  var b=$('#acqBase'); if(!b || b.value) return;
+  var g=num($('#cfGoal')?$('#cfGoal').value:0);
+  b.value=g?comma(g):'';
+}
+function acqOpen(on){
+  var box=$('#acqBox'), body=$('#acqBody'), tog=$('#acqToggle');
+  if(!box||!body) return;
+  var open=(on===undefined)?!box.classList.contains('open'):!!on;
+  box.classList.toggle('open',open);
+  body.hidden=!open;
+  if(tog) tog.setAttribute('aria-expanded',open?'true':'false');
+  if(open){ acqPrefill(); renderAcqPreview(); }
+}
+if($('#acqToggle')){
+  $('#acqToggle').addEventListener('click',function(){ acqOpen(); });
+  ['#acqBase','#acqReg'].forEach(function(id){
+    var el=$(id); if(!el) return;
+    el.addEventListener('input',function(){ renderAcqPreview(); });
+  });
+  ['#acqArea','#acqHouse'].forEach(function(id){
+    var el=$(id); if(!el) return;
+    el.addEventListener('change',renderAcqPreview);
+  });
+  if($('#acqApply')) $('#acqApply').addEventListener('click',function(){
+    var p=acqPreview();
+    if(!(p.calc.base>0)){ toast('기준 금액(분양가)을 먼저 넣어 주세요'); return; }
+    $('#cfAcqTax').value=comma(p.applyTotal);
+    toast('취득세·등기비 칸에 '+fmtWon(p.applyTotal)+'을 넣었습니다 · 기본 값 저장을 눌러 주세요');
+  });
+  if($('#cfGoal')) $('#cfGoal').addEventListener('input',function(){
+    var b=$('#acqBase'); if(b && !b.value) renderAcqPreview();
+  });
+}
+
 function openSettings(){
   var s=state.settings;
   $('#cfGoal').value=num(s.goalAmount)?comma(s.goalAmount):'';
@@ -3304,6 +3481,9 @@ function openSettings(){
   $('#cfMonthly').value=num(s.monthlyInvest)?comma(s.monthlyInvest):'';
   $('#cfNewLoan').value=num(s.newLoanAtMoveIn)?comma(s.newLoanAtMoveIn):'';
   $('#cfAcqTax').value=num(s.acquisitionTax)?comma(s.acquisitionTax):'';
+  var acqB=$('#acqBase');
+  if(acqB){ var acqGoal=num($('#cfGoal').value); acqB.value=acqGoal?comma(acqGoal):''; }
+  if($('#acqBox') && $('#acqBox').classList.contains('open')) renderAcqPreview();
   $('#cfDeferInt').value=num(s.deferredInterest)?comma(s.deferredInterest):'';
   $('#cfExtraLoan').value=num(s.additionalLoanSim)?comma(s.additionalLoanSim):'';
   try{ $('#cfScriptUrl').value=localStorage.getItem(LS_URL)||''; }catch(e){}
@@ -3909,6 +4089,7 @@ window.__wp={
   paidParts:function(){ return paidParts(); },
   debt:function(){ return debtSummary(); },
   phaseCash:function(){ return phaseCashPlan(); },
+  acqTax:function(base,big85,house){ return acqTaxCalc(base,big85,house); },
   stockAsset:function(){ return stockAssetTotal(); },
   seesaw:function(){ return ssModel(calc()); },
   seesawSet:function(monthly,stock){ if(monthly!=null) ssState.monthly=num(monthly); if(stock!=null) ssState.stock=num(stock); renderSeesaw(calc()); return ssModel(calc()); },
