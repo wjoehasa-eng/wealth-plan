@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  입주 자금관리 — 설치형 웹앱(PWA) v5.1.0
+  입주 자금관리 — 설치형 웹앱(PWA) v5.1.1
   · 이 파일에는 어떤 개인 정보도 들어 있지 않습니다. (모든 값 0, 목록 비어 있음)
   · 데이터는 ① 이 기기 브라우저(localStorage) ② 본인 구글 시트(Apps Script)에만 저장됩니다.
   · 처음 사용: 화면 오른쪽 위 ⚙ → '기본 값' 입력, 또는 '구글 시트 연결'에서
@@ -104,6 +104,11 @@
         · 보증금 3,000만 · 5,000만 · 1억 · 1억 5,000만 구간의 대출 상환액·월 이자 절감·복비·이사비 월환산·
           손익분기 월세와 입력한 매물 월세 기준 +이득 / −손해 배지를 표로 보여 준다(선택한 보증금 행 하이라이트).
           정밀 시뮬(일할 원장·회수일 기준)은 그대로 유지하고 그 아래에 간편 비교표를 붙였다.
+  · v5.1.1: ① 전세금 회수 카드의 '적용 금리(%)'를 직접 입력하면 아래 간편 비교표뿐 아니라 위 정밀 시뮬
+          (일할 원장)도 회수일부터 그 금리로 계산한다 — 회수일 이전 구간은 기존 금리 이력 유지, 칸을 비우면 자동 복귀.
+        ② 상환 입력 폼의 '새 금리 이력에 반영'이 상환일이 아니라 그 달 기산일(월초 익영업일·직전 상환일)을
+          effectiveDate로 저장하도록 수정(예: 2027-01-15 상환 → 2027-01-04부터 적용).
+        ③ 설정 모달 하단 버전 표기를 v5.1.1로 통일.
 -->
 <html lang="ko">
 <head>
@@ -1234,7 +1239,8 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
         <div class="jb-hint" id="jbHint"></div>
       </div>
       <div class="note" style="margin-top:10px">전세금을 회수해 그만큼 중도금 대출을 바로 갚으면 <b>그 시점부터 입주일까지 줄어드는 총이자(직접+후불)</b>를 아낍니다.
-        위 <b>정밀 시뮬</b>은 회수일~입주일을 하루 단위 일할 원장으로 계산하고, 아래 <b>간편 비교표</b>는 보증금 구간(3,000만·5,000만·1억·1억 5,000만)별로 매달 아끼는 이자에서 이사비·복비를 거주 기간으로 나눈 월 비용을 빼 <b>손익분기 월세(이하이면 이득)</b>를 한눈에 비교합니다.</div>
+        위 <b>정밀 시뮬</b>은 회수일~입주일을 하루 단위 일할 원장으로 계산하고, 아래 <b>간편 비교표</b>는 보증금 구간(3,000만·5,000만·1억·1억 5,000만)별로 매달 아끼는 이자에서 이사비·복비를 거주 기간으로 나눈 월 비용을 빼 <b>손익분기 월세(이하이면 이득)</b>를 한눈에 비교합니다.
+        <b>적용 금리</b>를 직접 넣으면 위 정밀 시뮬도 회수일부터 그 금리로 계산하고(회수일 전 구간은 기존 금리 이력 유지), 칸을 비우면 자동으로 돌아갑니다.</div>
     </div>
   </section>
 
@@ -1469,7 +1475,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
     </div>
 
     <div class="sec" style="text-align:center">
-      <div class="note">입주 자금관리 v5.0.0 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
+      <div class="note">입주 자금관리 v5.1.1 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
     </div>
   </div>
 </div>
@@ -1498,7 +1504,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 /* ----------------------------------------------------------- 유틸 */
 var LS_STATE='wealthplan.state.v1', LS_URL='wealthplan.sheetUrl.v1';
 var LS_PREV='wealthplan.prevState.v1';   // 덮어쓰기 직전 상태(한 단계 되돌리기)
-var APP_VERSION='5.1.0';
+var APP_VERSION='5.1.1';
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function num(v){
@@ -1776,6 +1782,17 @@ function recallState(){
     brokerageFee: Math.max(0, pick('brokerageFee', brokerDef))
   };
 }
+/* v5.1.1: 적용 금리(%)를 직접 입력했을 때 정밀 시뮬(일할 원장)에 쓸 금리 이력.
+ *   회수일(recallDate) 이전 구간은 기존 금리 이력을 그대로 두고, 회수일 이상은 입력한 rc.rate로 덮어쓴다.
+ *   자동 모드(rc.rate==null)면 원래 이력(led.rateHistory) 그대로. */
+function recallSimRateHistory(led, rc){
+  var rh=(led&&led.rateHistory)?led.rateHistory:[];
+  if(rc.rate==null) return rh;
+  var out=rh.filter(function(x){ return x.effectiveDate < rc.recallDate; })
+    .map(function(x){ return {effectiveDate:x.effectiveDate, rate:x.rate, memo:x.memo||''}; });
+  out.push({effectiveDate:rc.recallDate, rate:rc.rate, memo:'수동 시뮬 금리'});
+  return out;
+}
 function recallCalc(){
   if(!LE) return {error:'nosim'};
   var led=loanLedger();
@@ -1783,14 +1800,15 @@ function recallCalc(){
   var rc=recallState();
   if(rc.recallDate <= led.endDate) return {error:'tooearly', led:led, rc:rc};
   if(rc.recallDate >= led.moveInDate) return {error:'toolate', led:led, rc:rc};
+  var simRh=recallSimRateHistory(led, rc);
   var res=LE.compareJeonseRecallStrategy({
     baseParams:{ startDate:led.endDate, startBalance:led.endingBalance, moveInDate:led.moveInDate,
-      futureDraws:LE.DEFAULT_LOAN_DRAWS, rateHistory:led.rateHistory,
+      futureDraws:LE.DEFAULT_LOAN_DRAWS, rateHistory:simRh,
       monthlyPrepay:led.monthlyPrepay, prepayDayOfMonth:15, extraPrepayments:[] },
     recallDate:rc.recallDate, jeonseAmount:rc.jeonse, tempDeposit:rc.tempDeposit,
     tempMonthlyCost:rc.tempMonthlyCost, oneTimeMovingCost:rc.movingCost+rc.brokerageFee
   });
-  return {led:led, rc:rc, res:res};
+  return {led:led, rc:rc, res:res, simRateHistory:simRh};
 }
 
 /* v5.1.0: 적용 금리 자동 연동
@@ -3074,7 +3092,7 @@ function renderRecallBreakeven(rateIn){
 
   var srcTxt='';
   if(auto && autoInfo){ if(autoInfo.fromImplied) srcTxt=' · 상환 입력 이자로 역산한 추정 금리'; else if(autoInfo.effectiveDate) srcTxt=' · '+autoInfo.effectiveDate+'부터 적용 중인 금리이력 금리'; }
-  if(hint) hint.innerHTML='적용 금리 <b>'+esc(fmtRate(rate))+'%</b>'+(auto?(' — 자동'+srcTxt):' — 직접 입력')+
+  if(hint) hint.innerHTML='적용 금리 <b>'+esc(fmtRate(rate))+'%</b>'+(auto?(' — 자동'+srcTxt):(' — 직접 입력 (정밀 시뮬도 회수일 '+esc(rc.recallDate)+'부터 이 금리, 그 전은 금리 이력)'))+
     ' · 간편 비교는 '+months+'개월 동안 같은 금리로 이자가 줄어든다고 보고 계산한 값입니다. 위 정밀 시뮬은 회수일~입주일을 하루 단위 일할 원장(매월 투자금 상환 반영)으로 계산해 숫자가 조금 다를 수 있습니다.';
 }
 
@@ -3682,7 +3700,8 @@ $('#lnOffsetPlus').addEventListener('click',function(){ loanOffsetDays=Math.min(
 $('#lnRateApply').addEventListener('click',function(){
   var r=loanRatePreview();
   if(!r || r.impliedRate==null){ toast('반영할 추정 금리가 없습니다'); return; }
-  var date=$('#lnDate').value;
+  /* v5.1.1: 금리 변동은 상환일이 아니라 그 달 기산일(월초 익영업일·같은 달 직전 상환일)부터 적용된다 */
+  var date=r.billingStart || $('#lnDate').value;
   var rh=rateHistoryOf().filter(function(x){ return x.effectiveDate!==date; });
   rh.push({effectiveDate:date, rate:r.impliedRate, memo:'상환 입력 역산'});
   rh.sort(function(a,b){ return a.effectiveDate.localeCompare(b.effectiveDate); });
