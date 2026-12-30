@@ -1,6 +1,7 @@
-/* 입주 자금관리 — 서비스 워커 v5.0.0
+/* 입주 자금관리 — 서비스 워커 v5.1.0
  * 앱 껍데기(index.html, loanEngine.js, 아이콘)만 캐시합니다. 데이터는 localStorage/구글 시트에 있습니다.
  * 새 버전은 즉시 활성화(skipWaiting + clients.claim)되어 폰·PC가 바로 새 코드를 받습니다.
+ * v5.1.0: 캐시 이름을 v5-1-0으로 올려 v5.0.0 캐시를 무효화합니다(앱 껍데기 구성은 그대로 — index.html·loanEngine.js).
  * v5.0.0: 캐시 이름을 v5-0-0으로 올리고 사전 캐시 목록에 ./loanEngine.js(일할 원장 계산 엔진)를 넣었습니다.
  * v4.8.1: 캐시 이름을 v4-8-1로 올려 v4.8.0까지의 구버전 캐시를 무효화합니다(앱 껍데기 구성은 그대로).
  * v4.8.0: 캐시 이름을 v4-8-0으로 올려 v4.7.6까지의 구버전 캐시를 무효화합니다(앱 껍데기 구성은 그대로).
@@ -9,7 +10,7 @@
  *   - 화면(document) 응답은 '요청한 그 주소'로만 캐시합니다. 그래야 예전에 /toss/를 열어 둔
  *     기기가 오프라인일 때 엉뚱한 화면이 루트 자리에 열리지 않습니다.
  */
-const CACHE = 'wealth-plan-v5-0-0';
+const CACHE = 'wealth-plan-v5-1-0';
 const SCOPE = new URL('./', self.location).pathname;      /* 예: /wealth-plan/ */
 const SHELL = [
   './',

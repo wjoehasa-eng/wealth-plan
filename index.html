@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  입주 자금관리 — 설치형 웹앱(PWA) v4.8.1
+  입주 자금관리 — 설치형 웹앱(PWA) v5.1.0
   · 이 파일에는 어떤 개인 정보도 들어 있지 않습니다. (모든 값 0, 목록 비어 있음)
   · 데이터는 ① 이 기기 브라우저(localStorage) ② 본인 구글 시트(Apps Script)에만 저장됩니다.
   · 처음 사용: 화면 오른쪽 위 ⚙ → '기본 값' 입력, 또는 '구글 시트 연결'에서
@@ -96,6 +96,14 @@
         ③ 상환 입력 폼에서 납입일·이자 입력 시 추정 금리·기산일 미리보기, 기산일 ±1일 미세조정, ±0.05%p 이상 차이면
         금리 변동 확인 배너(새 금리 이력 반영 버튼). ④ 전세금 조기 회수(임시 월세) 손익분기 시뮬레이터.
         대출상환 탭에 원장 카드(확정·미래 예상·월별 내역)와 전세금 회수 시뮬레이터를 추가했다.
+  · v5.1.0: 전세금 조기 회수 카드에 '보증금별 손익분기 월세 비교표'를 통합(중복 카드 없음).
+        · 적용 금리 자동 연동 — 금리이력에서 오늘 적용 중인 금리(현재 4.84%)를 자동으로 넣고, 상환 입력 폼에서
+          실제 납입이자로 역산한 금리(estimateImpliedRate)가 원장 금리와 맞으면 그 값을 쓴다. 칸을 직접 고치면 수동 적용,
+          비우면 다시 자동. window.updateJeonseBreakevenRate(rate) 로도 반영된다.
+        · 이사비·복비·기타를 두 칸으로 분리(기본 200만/200만), 임시 거주 기간(개월), 비교할 매물 월세+관리비를 입력.
+        · 보증금 3,000만 · 5,000만 · 1억 · 1억 5,000만 구간의 대출 상환액·월 이자 절감·복비·이사비 월환산·
+          손익분기 월세와 입력한 매물 월세 기준 +이득 / −손해 배지를 표로 보여 준다(선택한 보증금 행 하이라이트).
+          정밀 시뮬(일할 원장·회수일 기준)은 그대로 유지하고 그 아래에 간편 비교표를 붙였다.
 -->
 <html lang="ko">
 <head>
@@ -923,6 +931,36 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 }
 .ln-banner .btn{min-height:42px;padding:10px;font-size:13px}
 .rc-grid .pc-top{margin-top:12px}
+/* ---------------------------------------------------------------- v5.1.0 보증금별 손익분기 간편 비교 */
+.jb{margin-top:18px;padding-top:16px;border-top:1px solid var(--line2)}
+.jb-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;row-gap:4px}
+.jb-title{font-size:14px;font-weight:800;letter-spacing:-.3px;color:var(--ink)}
+.jb-rate{display:inline-flex;align-items:center;border-radius:99px;padding:4px 9px;background:var(--accent-soft);color:var(--accent-ink);font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jb-sum{background:var(--line2);border-radius:16px;padding:13px 14px;font-size:12.5px;line-height:1.65;color:var(--ink2);font-weight:600;word-break:keep-all}
+.jb-sum b{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
+.jb-sum .jb-hl{color:var(--accent-ink);font-size:14px;font-weight:800}
+.jb-sum .jb-verdict{margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.jb-sum .jb-subv{font-size:11.5px;color:var(--sub);font-weight:600}
+.jb-pill{display:inline-block;padding:2px 7px;border-radius:8px;font-size:11px;font-weight:800;line-height:1.5;white-space:nowrap;font-variant-numeric:tabular-nums}
+.jb-pill.gain{background:var(--ok-soft);color:var(--ok)}
+.jb-pill.loss{background:var(--bad-soft);color:var(--bad)}
+.jb-scroll{margin-top:12px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.jb-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.3px;color:var(--ink)}
+.jb-table th{font-size:11px;font-weight:700;color:var(--sub);text-align:right;padding:0 0 8px 6px;line-height:1.35;white-space:nowrap;letter-spacing:-.2px}
+.jb-table th em{display:block;font-style:normal;font-weight:600;color:var(--sub);font-size:9.5px}
+.jb-table th:first-child{padding-left:8px;text-align:left}
+.jb-table td{padding:10px 0 10px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:700}
+.jb-table td:first-child{padding-left:8px;text-align:left;font-weight:800;border-radius:10px 0 0 10px}
+.jb-table td:last-child{padding-right:8px;border-radius:0 10px 10px 0}
+.jb-ms{display:block}
+.jb-mf{display:block;font-size:10.5px;color:var(--sub);font-weight:600;margin-top:2px}
+.jb-table tr.on td{background:var(--accent-soft)}   /* 연파랑 #E8F3FF (라이트 테마) */
+.jb-table tr.on td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.jb-be-v{display:block;color:var(--accent-ink);font-weight:800;font-size:13px}
+.jb-be .jb-pill{margin-top:4px;font-size:10.5px;padding:2px 6px}
+.jb-hint{margin-top:10px;font-size:11.5px;line-height:1.6;color:var(--sub);font-weight:600;word-break:keep-all}
+.jb-hint b{color:var(--ink2);font-weight:800}
+.jb-empty{font-size:12.5px;color:var(--sub);font-weight:600;line-height:1.6}
 </style>
 </head>
 <body>
@@ -1160,19 +1198,43 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
       <div id="ledgerBody"></div>
     </div>
 
-    <!-- v5.0.0: 전세금 조기 회수(임시 월세) 손익분기 시뮬레이터 -->
+    <!-- v5.0.0: 전세금 조기 회수(임시 월세) 손익분기 시뮬레이터 · v5.1.0: 보증금별 손익분기 비교표 통합 -->
     <div class="card" id="recallCard">
       <div class="card-head"><h2>전세금 조기 회수 <span class="bq personal">임시 월세 손익분기</span></h2></div>
       <div class="form rc-grid always" id="recallForm">
         <div><label for="rcDate">전세금 회수·상환일</label><input id="rcDate" type="date"></div>
+        <div><label for="rcRate">적용 금리 (%) <span class="auto-badge" id="rcRateSrc">금리이력 자동</span></label><input id="rcRate" inputmode="decimal" placeholder="자동"></div>
         <div><label for="rcJeonse">전세금 (원)</label><input id="rcJeonse" class="money" inputmode="numeric" placeholder="600,000,000"></div>
         <div><label for="rcDeposit">임시 월세 보증금 (원)</label><input id="rcDeposit" class="money" inputmode="numeric" placeholder="50,000,000"></div>
-        <div><label for="rcMonthly">월세 + 관리비 (월 원)</label><input id="rcMonthly" class="money" inputmode="numeric" placeholder="1,500,000"></div>
-        <div><label for="rcMoving">이사·중개비 (일회성 원)</label><input id="rcMoving" class="money" inputmode="numeric" placeholder="3,000,000"></div>
+        <div><label for="rcMonthly">비교할 매물 월세 + 관리비 (월 원)</label><input id="rcMonthly" class="money" inputmode="numeric" placeholder="1,500,000"></div>
+        <div><label for="rcMonths">임시 거주 기간 (개월)</label><input id="rcMonths" inputmode="numeric" placeholder="12"></div>
+        <div><label for="rcMoving">이사비 (원)</label><input id="rcMoving" class="money" inputmode="numeric" placeholder="2,000,000"></div>
+        <div><label for="rcBroker">복비·기타 (원)</label><input id="rcBroker" class="money" inputmode="numeric" placeholder="2,000,000"></div>
       </div>
       <div id="recallBody"></div>
+      <div class="jb" id="recallBreak">
+        <div class="jb-head">
+          <span class="jb-title">간편 비교 · 보증금별 손익분기 월세</span>
+          <span class="jb-rate" id="jbRateBadge">적용금리 —</span>
+        </div>
+        <div class="jb-sum" id="jbSummary"></div>
+        <div class="jb-scroll">
+          <table class="jb-table">
+            <thead>
+              <tr>
+                <th>보증금</th>
+                <th>대출<br>상환액</th>
+                <th>월 이자 절감<em>− 복비·이사비 월환산</em></th>
+                <th>손익분기 월세<em>이하 이득</em></th>
+              </tr>
+            </thead>
+            <tbody id="jbMatrixBody"></tbody>
+          </table>
+        </div>
+        <div class="jb-hint" id="jbHint"></div>
+      </div>
       <div class="note" style="margin-top:10px">전세금을 회수해 그만큼 중도금 대출을 바로 갚으면 <b>그 시점부터 입주일까지 줄어드는 총이자(직접+후불)</b>를 아낍니다.
-        그 이득이 <b>임시 월세+관리비 기간 비용 + 이사·중개비</b>보다 크면 이사가 유리합니다. <b>손익분기 월세</b>는 순이익이 0원이 되는 월 지출액입니다.</div>
+        위 <b>정밀 시뮬</b>은 회수일~입주일을 하루 단위 일할 원장으로 계산하고, 아래 <b>간편 비교표</b>는 보증금 구간(3,000만·5,000만·1억·1억 5,000만)별로 매달 아끼는 이자에서 이사비·복비를 거주 기간으로 나눈 월 비용을 빼 <b>손익분기 월세(이하이면 이득)</b>를 한눈에 비교합니다.</div>
     </div>
   </section>
 
@@ -1436,7 +1498,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 /* ----------------------------------------------------------- 유틸 */
 var LS_STATE='wealthplan.state.v1', LS_URL='wealthplan.sheetUrl.v1';
 var LS_PREV='wealthplan.prevState.v1';   // 덮어쓰기 직전 상태(한 단계 되돌리기)
-var APP_VERSION='5.0.0';
+var APP_VERSION='5.1.0';
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function num(v){
@@ -1562,7 +1624,8 @@ function normalize(o){
   if(s.settings.recallSim && typeof s.settings.recallSim==='object'){
     var rc=s.settings.recallSim, rcOut={};
     if(rc.recallDate!==undefined) rcOut.recallDate=String(rc.recallDate||'');
-    ['jeonse','tempDeposit','tempMonthlyCost','oneTimeMovingCost'].forEach(function(k){
+    /* v5.1.0: movingCost·brokerageFee·stayMonths·rate 추가(rate는 null이 아니면 수동 적용, 없으면 금리이력 자동) */
+    ['jeonse','tempDeposit','tempMonthlyCost','oneTimeMovingCost','movingCost','brokerageFee','stayMonths','rate'].forEach(function(k){
       if(rc[k]!==undefined && rc[k]!==null && rc[k]!=='') rcOut[k]=num(rc[k]);
     });
     s.settings.recallSim=rcOut;
@@ -1683,16 +1746,34 @@ function loanLedger(){
   return out;
 }
 
-/* ----------------------------------------------------------- 전세금 조기 회수(임시 월세) 손익분기 (v5.0.0) */
+/* ----------------------------------------------------------- 전세금 조기 회수(임시 월세) 손익분기 (v5.0.0 · v5.1.0 보증금별 비교표 통합) */
+/* 회수일~입주일 사이 개월 수(임시 거주 기간 기본값) */
+function recallSpanMonths(recallDate){
+  var moveIn=state.settings.moveInDate||'2028-09-01';
+  if(LE && recallDate && recallDate<moveIn){
+    var d=LE.diffDays(recallDate, moveIn);
+    if(d>0) return Math.max(1, Math.round(d/30.4375));
+  }
+  return 0;
+}
 function recallState(){
   var r=(state.settings.recallSim && typeof state.settings.recallSim==='object') ? state.settings.recallSim : {};
   function pick(k,def){ return (r[k]===undefined||r[k]===null||r[k]==='') ? def : num(r[k]); }
+  var recallDate=r.recallDate||'2027-09-01';
+  /* v5.1.0: v5.0.0의 한 칸 '이사·중개비'(oneTimeMovingCost)만 저장돼 있으면 총액은 그대로 두고 복비(기본 200만)와 이사비로 나눈다 */
+  var legTotal=(r.oneTimeMovingCost===undefined||r.oneTimeMovingCost===null||r.oneTimeMovingCost==='') ? null : num(r.oneTimeMovingCost);
+  var movingDef = legTotal==null ? 2000000 : Math.max(0, legTotal-2000000);
+  var brokerDef = legTotal==null ? 2000000 : Math.min(legTotal, 2000000);
+  var span=recallSpanMonths(recallDate);
   return {
-    recallDate: r.recallDate || '2027-09-01',
+    recallDate: recallDate,
+    rate: (r.rate===undefined||r.rate===null||r.rate===''||!(num(r.rate)>0)) ? null : num(r.rate),   /* null = 금리이력 자동 */
     jeonse: pick('jeonse', num(state.settings.expectedDeposit)||600000000),
     tempDeposit: pick('tempDeposit', 50000000),
     tempMonthlyCost: pick('tempMonthlyCost', 1500000),
-    oneTimeMovingCost: pick('oneTimeMovingCost', 3000000)
+    stayMonths: Math.max(1, Math.round(pick('stayMonths', span||12))||12),
+    movingCost: Math.max(0, pick('movingCost', movingDef)),
+    brokerageFee: Math.max(0, pick('brokerageFee', brokerDef))
   };
 }
 function recallCalc(){
@@ -1707,9 +1788,50 @@ function recallCalc(){
       futureDraws:LE.DEFAULT_LOAN_DRAWS, rateHistory:led.rateHistory,
       monthlyPrepay:led.monthlyPrepay, prepayDayOfMonth:15, extraPrepayments:[] },
     recallDate:rc.recallDate, jeonseAmount:rc.jeonse, tempDeposit:rc.tempDeposit,
-    tempMonthlyCost:rc.tempMonthlyCost, oneTimeMovingCost:rc.oneTimeMovingCost
+    tempMonthlyCost:rc.tempMonthlyCost, oneTimeMovingCost:rc.movingCost+rc.brokerageFee
   });
   return {led:led, rc:rc, res:res};
+}
+
+/* v5.1.0: 적용 금리 자동 연동
+ * ① 금리이력에서 오늘 적용 중인 금리(getRateOnDate(오늘) — 현재 4.84%)
+ * ② 상환 입력 폼에서 실제 납입이자로 역산한 금리(estimateImpliedRate)가 입력 시점의 원장 금리와 ±0.05%p 안이면 그 추산 금리를 쓴다 */
+function jeonseAutoRateInfo(){
+  var rh=rateHistoryOf();
+  if(!LE || !rh.length) return null;
+  var d=ymd(today());
+  var rate=LE.getRateOnDate(d, rh), cur=null, fromImplied=false;
+  rh.forEach(function(x){ if(x.effectiveDate<=d) cur=x; });
+  var form=$('#loanForm');
+  if(form && !form.classList.contains('hidden')){
+    try{
+      var pv=loanRatePreview();
+      if(pv && pv.impliedRate!=null && Math.abs(pv.impliedRate - LE.getRateOnDate(pv.billingStart, rh)) < 0.05){ rate=pv.impliedRate; fromImplied=true; }
+    }catch(e){}
+  }
+  return {rate:rate, effectiveDate:cur?cur.effectiveDate:'', memo:cur?cur.memo:'', fromImplied:fromImplied};
+}
+function recallRateNow(){
+  var rc=recallState();
+  if(rc.rate!=null) return {rate:rc.rate, auto:false};
+  var info=jeonseAutoRateInfo();
+  return {rate: info ? info.rate : 0, auto:true, info:info};
+}
+/* 사용자 코드 연동점: 앱이 최신 금리(금리이력 또는 상환 역산)를 구한 직후 이 함수에 넘기면 비교표에 바로 반영된다 */
+window.updateJeonseBreakevenRate=function(rate){
+  var v=Number(rate);
+  if(rate===null||rate===undefined||rate===''||!isFinite(v)||v<=0) return false;
+  var el=$('#rcRate');
+  if(el && document.activeElement!==el) el.value=v.toFixed(2);
+  renderRecallBreakeven(v);
+  return true;
+};
+/* 간편 비교(금리이력 4.84% 기준) → 수동 입력이 있으면 그 금리로 */
+function refreshJeonseRate(){
+  if(!$('#recallBreak')) return;
+  var rr=recallRateNow();
+  if(rr.auto && rr.rate>0) window.updateJeonseBreakevenRate(rr.rate);
+  else renderRecallBreakeven(rr.rate);
 }
 
 /* PWA용 커스텀 확인 바텀시트 (window.confirm 전면 대체) */
@@ -2851,15 +2973,21 @@ function renderLedger(){
   });
 }
 
-/* v5.0.0: 전세금 조기 회수(임시 월세) 손익분기 시뮬레이터 카드 */
+/* v5.0.0 → v5.1.0: 전세금 조기 회수(임시 월세) 손익분기 시뮬레이터 + 보증금별 비교표 */
 function syncRecallInputs(){
   var rc=recallState();
   [['#rcDate',rc.recallDate],['#rcJeonse',rc.jeonse?comma(rc.jeonse):''],
    ['#rcDeposit',rc.tempDeposit?comma(rc.tempDeposit):''],['#rcMonthly',rc.tempMonthlyCost?comma(rc.tempMonthlyCost):''],
-   ['#rcMoving',rc.oneTimeMovingCost?comma(rc.oneTimeMovingCost):'']].forEach(function(p){
+   ['#rcMonths',String(rc.stayMonths)],
+   ['#rcMoving',comma(rc.movingCost)],['#rcBroker',comma(rc.brokerageFee)]].forEach(function(p){
     var el=$(p[0]); if(!el) return;
     if(document.activeElement!==el) el.value=p[1];
   });
+  var rEl=$('#rcRate');
+  if(rEl && document.activeElement!==rEl){
+    if(rc.rate!=null) rEl.value=fmtRate(rc.rate);
+    else { var ai=jeonseAutoRateInfo(); rEl.value=ai?ai.rate.toFixed(2):''; }
+  }
 }
 function renderRecallSim(){
   var body=$('#recallBody'); if(!body) return;
@@ -2867,24 +2995,87 @@ function renderRecallSim(){
   var out=recallCalc();
   if(out.error==='nosim'||out.error==='noledger'){
     body.innerHTML='<div class="empty">상환 내역을 넣으면 전세금 회수 시점별 손익분기를 계산합니다.</div>';
+  } else if(out.error==='tooearly'){
+    body.innerHTML='<div class="empty">회수일은 마지막 상환일(<b>'+esc(out.led.endDate)+'</b>) 이후로 넣어 주세요.</div>';
+  } else if(out.error==='toolate'){
+    body.innerHTML='<div class="empty">회수일은 입주 목표일(<b>'+esc(out.led.moveInDate)+'</b>) 이전으로 넣어 주세요.</div>';
+  } else {
+    var r=out.res, rc=out.rc, netPos=r.netBenefit>=0, h=[];
+    h.push('<div class="pc-top">');
+    h.push('<div class="pc-line"><span class="k">절감되는 총이자 (직접+후불)</span><span class="v">'+fmtWon(r.totalInterestSaved)+'</span></div>');
+    h.push('<div class="pc-sub">회수 안 함 '+fmtWon(r.baselineTotalInterest)+' → 회수 시 '+fmtWon(r.withRecallTotalInterest)+' (전세금 '+fmtWon(rc.jeonse)+' − 임시 보증금 '+fmtWon(rc.tempDeposit)+' = '+fmtWon(r.usableCashForPrepay)+' 즉시 상환)</div>');
+    h.push('<div class="pc-line minus"><span class="k">− 임시 월세·이사비 총액</span><span class="v">'+fmtWon(r.totalTempHousingCost)+'</span></div>');
+    h.push('<div class="pc-sub">'+esc(rc.recallDate)+' ~ '+esc(out.led.moveInDate)+' · '+r.monthsInTempRent+'개월 × '+fmtWon(rc.tempMonthlyCost)+' + 이사비 '+fmtWon(rc.movingCost)+' + 복비 '+fmtWon(rc.brokerageFee)+'</div>');
+    h.push('<div class="pc-res compact '+(netPos?'ok':'bad')+'"><span class="k">'+(netPos?'순이익 (이사 유리)':'순손실 (유지 유리)')+'</span><span class="v">'+(netPos?'+':'−')+fmtWon(Math.abs(r.netBenefit))+'</span></div>');
+    h.push('</div>');
+    h.push('<div class="pc-step">');
+    h.push('<div class="pc-line"><span class="k">손익분기 월세 + 관리비</span><span class="v">월 '+fmtWon(r.breakevenMonthlyCost)+'</span></div>');
+    var gapM=rc.tempMonthlyCost-r.breakevenMonthlyCost;
+    h.push('<div class="pc-sub">이 금액 이하이면 이사가 유리합니다 · 현재 입력 월 '+fmtWon(rc.tempMonthlyCost)+' → '+(gapM<=0?('월 '+fmtWon(-gapM)+' 여유'):('월 '+fmtWon(gapM)+' 초과'))+'</div>');
+    h.push('</div>');
+    body.innerHTML=h.join('');
+  }
+  /* v5.1.0: 적용 금리 자동 반영 + 보증금별 손익분기 비교표 */
+  refreshJeonseRate();
+}
+
+/* v5.1.0: 보증금 구간별 간편 비교표 (calcJeonseSwitchBreakeven · buildBreakevenMatrix) */
+var JEONSE_DEPOSITS=[30000000,50000000,100000000,150000000];
+function fmtMan1(v){ var m=Math.round(num(v)/1000)/10; return m.toLocaleString('ko-KR',{maximumFractionDigits:1})+'만'; }
+function renderRecallBreakeven(rateIn){
+  var sumEl=$('#jbSummary'), tb=$('#jbMatrixBody'), badge=$('#jbRateBadge'), hint=$('#jbHint'), srcEl=$('#rcRateSrc');
+  if(!sumEl || !tb) return;
+  var rc=recallState();
+  var rate=(rateIn!=null && isFinite(Number(rateIn)) && Number(rateIn)>0) ? Number(rateIn) : recallRateNow().rate;
+  var auto=(rc.rate==null);
+  var autoInfo=auto?jeonseAutoRateInfo():null;
+  if(srcEl) srcEl.textContent=auto?(autoInfo&&autoInfo.fromImplied?'상환 역산 자동':'금리이력 자동'):'직접 입력';
+  if(badge) badge.textContent=rate>0?('적용금리 '+Number(rate).toFixed(2)+'%'):'적용금리 —';
+  if(!LE || !(rate>0)){
+    sumEl.innerHTML='<div class="jb-empty">금리 이력을 불러오지 못했습니다 — 적용 금리 칸에 금리를 직접 넣어 주세요.</div>';
+    tb.innerHTML=''; if(hint) hint.textContent='';
     return;
   }
-  if(out.error==='tooearly'){ body.innerHTML='<div class="empty">회수일은 마지막 상환일(<b>'+esc(out.led.endDate)+'</b>) 이후로 넣어 주세요.</div>'; return; }
-  if(out.error==='toolate'){ body.innerHTML='<div class="empty">회수일은 입주 목표일(<b>'+esc(out.led.moveInDate)+'</b>) 이전으로 넣어 주세요.</div>'; return; }
-  var r=out.res, rc=out.rc, netPos=r.netBenefit>=0, h=[];
-  h.push('<div class="pc-top">');
-  h.push('<div class="pc-line"><span class="k">절감되는 총이자 (직접+후불)</span><span class="v">'+fmtWon(r.totalInterestSaved)+'</span></div>');
-  h.push('<div class="pc-sub">회수 안 함 '+fmtWon(r.baselineTotalInterest)+' → 회수 시 '+fmtWon(r.withRecallTotalInterest)+' (전세금 '+fmtWon(rc.jeonse)+' − 임시 보증금 '+fmtWon(rc.tempDeposit)+' = '+fmtWon(r.usableCashForPrepay)+' 즉시 상환)</div>');
-  h.push('<div class="pc-line minus"><span class="k">− 임시 월세·이사비 총액</span><span class="v">'+fmtWon(r.totalTempHousingCost)+'</span></div>');
-  h.push('<div class="pc-sub">'+esc(rc.recallDate)+' ~ '+esc(out.led.moveInDate)+' · '+r.monthsInTempRent+'개월 × '+fmtWon(rc.tempMonthlyCost)+' + 이사·중개비 '+fmtWon(rc.oneTimeMovingCost)+'</div>');
-  h.push('<div class="pc-res compact '+(netPos?'ok':'bad')+'"><span class="k">'+(netPos?'순이익 (이사 유리)':'순손실 (유지 유리)')+'</span><span class="v">'+(netPos?'+':'−')+fmtWon(Math.abs(r.netBenefit))+'</span></div>');
-  h.push('</div>');
-  h.push('<div class="pc-step">');
-  h.push('<div class="pc-line"><span class="k">손익분기 월세 + 관리비</span><span class="v">월 '+fmtWon(r.breakevenMonthlyCost)+'</span></div>');
-  var gapM=rc.tempMonthlyCost-r.breakevenMonthlyCost;
-  h.push('<div class="pc-sub">이 금액 이하이면 이사가 유리합니다 · 현재 입력 월 '+fmtWon(rc.tempMonthlyCost)+' → '+(gapM<=0?('월 '+fmtWon(-gapM)+' 여유'):('월 '+fmtWon(gapM)+' 초과'))+'</div>');
-  h.push('</div>');
-  body.innerHTML=h.join('');
+  var months=Math.max(1, rc.stayMonths);
+  var base={currentRate:rate, jeonseAmount:rc.jeonse, stayMonths:months, movingCost:rc.movingCost, brokerageFee:rc.brokerageFee};
+  var cur=LE.calcJeonseSwitchBreakeven(Object.assign({tempDeposit:rc.tempDeposit, targetMonthlyRent:rc.tempMonthlyCost}, base));
+  var rows=LE.buildBreakevenMatrix(base);
+  var gain=cur.netBenefitTotal>=0;
+  var h=[];
+  h.push('<div>보증금 <b>'+fmtWon(rc.tempDeposit)+'</b>일 때 대출 <b>'+fmtWon(cur.usableCash)+'</b> 상환 → 월 이자 <b>'+fmtWon(cur.monthlyInterestSaved)+'</b> 절감</div>');
+  h.push('<div>이사비·복비 총 <b>'+fmtWon(cur.totalOneTimeCost)+'</b>('+months+'개월 기준 월 '+fmtWon(cur.monthlyFixedCost)+') 반영 시, <b class="jb-hl">월세 '+fmtWon(cur.breakevenMonthlyRent)+' 이하</b>면 이득입니다.</div>');
+  if(rc.tempMonthlyCost>0){
+    var mAbs=Math.abs(cur.netBenefitMonthly);
+    var mSign=cur.netBenefitMonthly>0?'+':(cur.netBenefitMonthly<0?'−':'');
+    h.push('<div class="jb-verdict">입력한 매물 월세 <b>'+fmtWon(rc.tempMonthlyCost)+'</b> 기준 '+
+      '<span class="jb-pill '+(gain?'gain':'loss')+'">'+(gain?'+이득 ':'−손해 ')+fmtWon(Math.abs(cur.netBenefitTotal))+'</span>'+
+      '<span class="jb-subv">'+months+'개월 총 · 월 약 '+mSign+fmtWon(mAbs)+'</span></div>');
+  } else {
+    h.push('<div class="jb-verdict">비교할 매물 월세를 넣으면 그 가격에 이사하는 게 이득인지 손해인지 표에 배지로 표시합니다.</div>');
+  }
+  sumEl.innerHTML=h.join('');
+
+  var sel=-1;
+  JEONSE_DEPOSITS.forEach(function(d,i){ if(Math.round(d)===Math.round(rc.tempDeposit)) sel=i; });
+  tb.innerHTML=rows.map(function(m,i){
+    var dep=JEONSE_DEPOSITS[i]||0;
+    var net=Math.round(m.totalInterestSaved - m.totalOneTimeCost - rc.tempMonthlyCost*months);
+    var pill='';
+    if(rc.tempMonthlyCost>0){
+      var per=Math.round(net/months), ok=net>=0;
+      pill='<span class="jb-pill '+(ok?'gain':'loss')+'">'+(ok?'+이득 ':'−손해 ')+esc(fmtMan1(Math.abs(per)))+'</span>';
+    }
+    return '<tr'+(i===sel?' class="on"':'')+'>'+
+      '<td>'+esc(fmtShort(dep))+'</td>'+
+      '<td>'+esc(fmtShort(m.usableCash))+'</td>'+
+      '<td><span class="jb-ms">'+esc(fmtMan1(m.monthlyInterestSaved))+'</span><span class="jb-mf">− '+esc(fmtMan1(m.monthlyFixedCost))+'</span></td>'+
+      '<td class="jb-be"><span class="jb-be-v">'+esc(fmtMan1(m.breakevenMonthlyRent))+'</span>'+pill+'</td></tr>';
+  }).join('');
+
+  var srcTxt='';
+  if(auto && autoInfo){ if(autoInfo.fromImplied) srcTxt=' · 상환 입력 이자로 역산한 추정 금리'; else if(autoInfo.effectiveDate) srcTxt=' · '+autoInfo.effectiveDate+'부터 적용 중인 금리이력 금리'; }
+  if(hint) hint.innerHTML='적용 금리 <b>'+esc(fmtRate(rate))+'%</b>'+(auto?(' — 자동'+srcTxt):' — 직접 입력')+
+    ' · 간편 비교는 '+months+'개월 동안 같은 금리로 이자가 줄어든다고 보고 계산한 값입니다. 위 정밀 시뮬은 회수일~입주일을 하루 단위 일할 원장(매월 투자금 상환 반영)으로 계산해 숫자가 조금 다를 수 있습니다.';
 }
 
 /* v4.7: 실선+예상 점선 / 실선만 전환 */
@@ -3471,6 +3662,7 @@ function resetLoanForm(){
   $('#lnOffsetLabel').textContent='기산일 기준';
   $('#lnRateBanner').classList.add('hidden');
   $('#loanForm').classList.add('hidden');
+  if(typeof refreshJeonseRate==='function' && $('#recallBreak')) refreshJeonseRate();
 }
 $('#btnAddLoan').addEventListener('click',function(){
   if(!$('#loanForm').classList.contains('hidden')){ resetLoanForm(); return; }
@@ -3506,6 +3698,8 @@ function updateLoanPreview(){
   $('#lnPreview').textContent='합계 '+fmtWon(p+i)+' · 직전 잔액 '+fmtWon(pb);
   var pv=$('#lnRatePreview'), lbl=$('#lnOffsetLabel'), ban=$('#lnRateBanner');
   if(!pv) return;
+  /* v5.1.0: 상환 입력으로 추산한 금리가 원장 금리와 맞으면 전세금 회수 간편 비교표의 적용 금리에도 바로 반영 */
+  if(typeof refreshJeonseRate==='function' && $('#recallBreak')) refreshJeonseRate();
   var offTxt=loanOffsetDays===0?'기준':('조정 '+(loanOffsetDays>0?'+':'')+loanOffsetDays+'일');
   var r=loanRatePreview();
   if(!r){
@@ -3530,20 +3724,33 @@ function updateLoanPreview(){
 }
 $('#lnBalance').addEventListener('input',function(){ this.dataset.touched='1'; });
 
-/* v5.0.0: 전세금 회수 시뮬레이터 입력 → 이 기기에만 저장(localStorage)하고 결과만 다시 그린다 */
+/* v5.0.0 → v5.1.0: 전세금 회수 시뮬레이터 입력 → 이 기기에만 저장(localStorage)하고 결과만 다시 그린다
+ * 적용 금리·거주 기간은 그 칸을 직접 고쳤을 때만 저장한다 — 비우거나 안 건드리면 자동(금리이력 / 회수일~입주일) 유지 */
 (function(){
-  function onRecallInput(){
-    state.settings.recallSim={
+  function onRecallInput(e){
+    var prev=(state.settings.recallSim && typeof state.settings.recallSim==='object') ? state.settings.recallSim : {};
+    var id=(e && e.target && e.target.id) || '';
+    var r={
       recallDate:$('#rcDate').value||'',
       jeonse:$('#rcJeonse').value===''?undefined:num($('#rcJeonse').value),
       tempDeposit:$('#rcDeposit').value===''?undefined:num($('#rcDeposit').value),
       tempMonthlyCost:$('#rcMonthly').value===''?undefined:num($('#rcMonthly').value),
-      oneTimeMovingCost:$('#rcMoving').value===''?undefined:num($('#rcMoving').value)
+      movingCost:$('#rcMoving').value===''?undefined:num($('#rcMoving').value),
+      brokerageFee:$('#rcBroker').value===''?undefined:num($('#rcBroker').value)
     };
+    if(id==='rcRate'){
+      var rv=String($('#rcRate').value||'').trim();
+      if(rv!=='' && num(rv)>0) r.rate=num(rv);
+    } else if(prev.rate!==undefined && prev.rate!==null){ r.rate=prev.rate; }
+    if(id==='rcMonths'){
+      var mv=String($('#rcMonths').value||'').trim();
+      if(mv!=='' && num(mv)>0) r.stayMonths=num(mv);
+    } else if(prev.stayMonths!==undefined && prev.stayMonths!==null){ r.stayMonths=prev.stayMonths; }
+    state.settings.recallSim=r;
     saveState();
     renderRecallSim();
   }
-  ['#rcDate','#rcJeonse','#rcDeposit','#rcMonthly','#rcMoving'].forEach(function(id){
+  ['#rcDate','#rcRate','#rcJeonse','#rcDeposit','#rcMonthly','#rcMonths','#rcMoving','#rcBroker'].forEach(function(id){
     var el=$(id); if(!el) return;
     el.addEventListener('input',onRecallInput);
     el.addEventListener('change',onRecallInput);
@@ -4481,6 +4688,11 @@ window.__wp={
   rateHistory:function(){ return rateHistoryOf(); },
   estimateRate:function(o){ return LE?LE.estimateImpliedRate(o):null; },
   recall:function(){ var o=recallCalc(); return o.error?o:(o.res||o); },
+  recallRate:function(){ var rr=recallRateNow(); return {rate:rr.rate, auto:rr.auto}; },
+  breakeven:function(o){ var rc=recallState(), rr=recallRateNow(); if(!LE) return null;
+    return LE.calcJeonseSwitchBreakeven(Object.assign({currentRate:rr.rate, jeonseAmount:rc.jeonse, tempDeposit:rc.tempDeposit, stayMonths:rc.stayMonths, movingCost:rc.movingCost, brokerageFee:rc.brokerageFee, targetMonthlyRent:rc.tempMonthlyCost}, o||{})); },
+  breakevenMatrix:function(o){ var rc=recallState(), rr=recallRateNow(); if(!LE) return null;
+    return LE.buildBreakevenMatrix(Object.assign({currentRate:rr.rate, jeonseAmount:rc.jeonse, stayMonths:rc.stayMonths, movingCost:rc.movingCost, brokerageFee:rc.brokerageFee}, o||{})); },
   stockAsset:function(){ return stockAssetTotal(); },
   seesaw:function(){ return ssModel(calc()); },
   seesawSet:function(monthly,stock){ if(monthly!=null) ssState.monthly=num(monthly); if(stock!=null) ssState.stock=num(stock); renderSeesaw(calc()); return ssModel(calc()); },

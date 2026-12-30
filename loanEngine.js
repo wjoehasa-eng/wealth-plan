@@ -398,6 +398,84 @@ function compareJeonseRecallStrategy({
   };
 }
 
+/* ---------------------- 5. 전세금 조기 회수 + 임시 월세 손익분기 간편 비교 (v5.1.0) ---------------------- */
+
+/**
+ * 전세금 조기 회수 + 임시 월세 손익분기 계산기 (간편 비교)
+ * - 회수한 전세금 중 임시 보증금을 뺀 금액을 즉시 상환한다고 보고,
+ *   매달 아끼는 이자(상환액 × 금리 ÷ 12)에서 이사비·복비를 거주 기간으로 나눈 월 비용을 뺀 금액을
+ *   '손익분기 월세(이하이면 이득)'로 본다.
+ * @param {object} params
+ * @param {number} params.currentRate       앱에서 추산/적용 중인 현재 대출금리 (%, 예: 4.84)
+ * @param {number} [params.jeonseAmount]    회수할 전세금 (원, 기본 6억)
+ * @param {number} [params.tempDeposit]     임시 월세 보증금 (원, 기본 5천만)
+ * @param {number} [params.stayMonths]      임시 거주 기간 (개월, 기본 12)
+ * @param {number} [params.movingCost]      추가 이사비 (원, 기본 200만)
+ * @param {number} [params.brokerageFee]    중개수수료/복비 (원, 기본 200만)
+ * @param {number} [params.targetMonthlyRent] 비교해볼 실제 매물 월세+관리비 (원, 선택)
+ */
+function calcJeonseSwitchBreakeven({
+  currentRate,
+  jeonseAmount = 600000000,
+  tempDeposit = 50000000,
+  stayMonths = 12,
+  movingCost = 2000000,
+  brokerageFee = 2000000,
+  targetMonthlyRent = 0,
+}) {
+  const usableCash = Math.max(0, jeonseAmount - tempDeposit);
+  const monthlyInterestSaved = (usableCash * (currentRate / 100)) / 12;
+  const totalInterestSaved = monthlyInterestSaved * stayMonths;
+
+  const totalOneTimeCost = movingCost + brokerageFee;
+  const monthlyFixedCost = stayMonths > 0 ? totalOneTimeCost / stayMonths : totalOneTimeCost;
+
+  // 이 금액 이하의 월세라면 이사비·복비를 빼고도 이득
+  const breakevenMonthlyRent = Math.max(0, Math.floor(monthlyInterestSaved - monthlyFixedCost));
+
+  // 실제 매물 월세를 입력했을 때의 총 순이익 / 월 순이익
+  const totalRentPaid = targetMonthlyRent * stayMonths;
+  const netBenefitTotal = Math.round(totalInterestSaved - totalOneTimeCost - totalRentPaid);
+  const netBenefitMonthly = stayMonths > 0 ? Math.round(netBenefitTotal / stayMonths) : 0;
+
+  return {
+    currentRate,
+    usableCash,
+    monthlyInterestSaved: Math.round(monthlyInterestSaved),
+    totalInterestSaved: Math.round(totalInterestSaved),
+    totalOneTimeCost,
+    monthlyFixedCost: Math.round(monthlyFixedCost),
+    breakevenMonthlyRent,
+    targetMonthlyRent,
+    netBenefitTotal,
+    netBenefitMonthly,
+    isProfitable: targetMonthlyRent > 0 ? netBenefitTotal >= 0 : null,
+  };
+}
+
+/**
+ * 보증금 구간별 손익분기 월세 비교표 생성
+ */
+function buildBreakevenMatrix({
+  currentRate,
+  jeonseAmount = 600000000,
+  stayMonths = 12,
+  movingCost = 2000000,
+  brokerageFee = 2000000,
+  deposits = [30000000, 50000000, 100000000, 150000000],
+}) {
+  return deposits.map((tempDeposit) =>
+    calcJeonseSwitchBreakeven({
+      currentRate,
+      jeonseAmount,
+      tempDeposit,
+      stayMonths,
+      movingCost,
+      brokerageFee,
+    })
+  );
+}
+
   return {
     DAY_MS: DAY_MS,
     DEFAULT_KR_HOLIDAYS: DEFAULT_KR_HOLIDAYS,
@@ -414,6 +492,8 @@ function compareJeonseRecallStrategy({
     estimateImpliedRate: estimateImpliedRate,
     calculateHistoricalAccrual: calculateHistoricalAccrual,
     simulateFutureToMoveIn: simulateFutureToMoveIn,
-    compareJeonseRecallStrategy: compareJeonseRecallStrategy
+    compareJeonseRecallStrategy: compareJeonseRecallStrategy,
+    calcJeonseSwitchBreakeven: calcJeonseSwitchBreakeven,
+    buildBreakevenMatrix: buildBreakevenMatrix
   };
 }));
