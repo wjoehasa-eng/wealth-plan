@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  입주 자금관리 — 설치형 웹앱(PWA) v5.1.1
+  입주 자금관리 — 설치형 웹앱(PWA) v5.1.2
   · 이 파일에는 어떤 개인 정보도 들어 있지 않습니다. (모든 값 0, 목록 비어 있음)
   · 데이터는 ① 이 기기 브라우저(localStorage) ② 본인 구글 시트(Apps Script)에만 저장됩니다.
   · 처음 사용: 화면 오른쪽 위 ⚙ → '기본 값' 입력, 또는 '구글 시트 연결'에서
@@ -109,6 +109,10 @@
         ② 상환 입력 폼의 '새 금리 이력에 반영'이 상환일이 아니라 그 달 기산일(월초 익영업일·직전 상환일)을
           effectiveDate로 저장하도록 수정(예: 2027-01-15 상환 → 2027-01-04부터 적용).
         ③ 설정 모달 하단 버전 표기를 v5.1.1로 통일.
+  · v5.1.2: 입주지정기간 45일 이내 안내를 세 곳에 표시(시트 데이터·계산은 그대로).
+        ① 상단 히어로 카드 목표일 줄 아래 반투명 배지 '입주지정기간 45일 이내' + '공급계약서 기준 · 개시일 1개월 전 확정'.
+        ② 납입일정 목록의 잔금 항목 보조 줄 '· 입주지정기간 45일 이내'(UI 렌더링만, 메모 데이터는 유지).
+        ③ 전세금 조기 회수 카드 하단 참고 한 줄(공급계약서 기준·일반 날짜 예시만, 특정 단지·동호수 없음).
 -->
 <html lang="ko">
 <head>
@@ -319,7 +323,10 @@ main{max-width:520px;margin:0 auto;padding:8px 16px 32px}
 .hero-top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;position:relative;z-index:1}
 .hero-label{font-size:12px;font-weight:700;color:rgba(255,255,255,.72);letter-spacing:0}
 .hero-dday{font-size:23px;font-weight:800;letter-spacing:-.8px;line-height:1.2;margin-top:1px;font-variant-numeric:tabular-nums}
-.hero-date{font-size:12px;font-weight:600;color:rgba(255,255,255,.72);text-align:right;padding-bottom:3px;line-height:1.4}
+.hero-date-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
+.hero-date{font-size:12px;font-weight:600;color:rgba(255,255,255,.72);text-align:right;line-height:1.4}
+.hero-term{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:-.1px;line-height:1.45;color:#fff;background:rgba(255,255,255,.20);border:1px solid rgba(255,255,255,.32);border-radius:99px;padding:2px 8px;white-space:nowrap}
+.hero-term-sub{font-size:10px;font-weight:600;color:rgba(255,255,255,.68);line-height:1.3;text-align:right;white-space:nowrap;letter-spacing:-.1px}
 
 /* 히어로 안의 결론(최종 부족분) */
 .gap-card{position:relative;z-index:1;margin-top:16px;padding:0;border:0;background:transparent;box-shadow:none}
@@ -539,6 +546,7 @@ input[type=range]::-moz-range-thumb{
 .row .main{flex:1;min-width:0}
 .row .t1{font-size:14.5px;font-weight:600;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .t2{font-size:11.5px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.row .t2-term{font-size:11.5px;color:var(--accent);margin-top:2px;font-weight:700;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .amt{
   text-align:right;font-size:15px;font-weight:800;letter-spacing:-.4px;
   font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto
@@ -996,7 +1004,11 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
           <div class="hero-label">입주까지</div>
           <div class="hero-dday" id="dday">D-—</div>
         </div>
-        <div class="hero-date" id="ddaySub">목표일 미설정</div>
+        <div class="hero-date-wrap">
+          <div class="hero-date" id="ddaySub">목표일 미설정</div>
+          <div class="hero-term" id="moveInTerm">입주지정기간 45일 이내</div>
+          <div class="hero-term-sub">공급계약서 기준 · 개시일 1개월 전 확정</div>
+        </div>
       </div>
 
       <div class="gap-card bad" id="gapCard">
@@ -1241,6 +1253,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
       <div class="note" style="margin-top:10px">전세금을 회수해 그만큼 중도금 대출을 바로 갚으면 <b>그 시점부터 입주일까지 줄어드는 총이자(직접+후불)</b>를 아낍니다.
         위 <b>정밀 시뮬</b>은 회수일~입주일을 하루 단위 일할 원장으로 계산하고, 아래 <b>간편 비교표</b>는 보증금 구간(3,000만·5,000만·1억·1억 5,000만)별로 매달 아끼는 이자에서 이사비·복비를 거주 기간으로 나눈 월 비용을 빼 <b>손익분기 월세(이하이면 이득)</b>를 한눈에 비교합니다.
         <b>적용 금리</b>를 직접 넣으면 위 정밀 시뮬도 회수일부터 그 금리로 계산하고(회수일 전 구간은 기존 금리 이력 유지), 칸을 비우면 자동으로 돌아갑니다.</div>
+      <div class="note" id="recallTermNote" style="margin-top:6px">참고: 공급계약서 기준 입주지정기간은 개시일로부터 45일 이내입니다 (예상 개시일 2028-09-28 가정 시 ~2028-11-11).</div>
     </div>
   </section>
 
@@ -1475,7 +1488,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
     </div>
 
     <div class="sec" style="text-align:center">
-      <div class="note">입주 자금관리 v5.1.1 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
+      <div class="note">입주 자금관리 v5.1.2 · 데이터는 이 기기와 본인 구글 시트에만 저장됩니다.</div>
     </div>
   </div>
 </div>
@@ -1504,7 +1517,7 @@ code{font-size:11.5px;background:var(--line2);padding:2px 6px;border-radius:6px;
 /* ----------------------------------------------------------- 유틸 */
 var LS_STATE='wealthplan.state.v1', LS_URL='wealthplan.sheetUrl.v1';
 var LS_PREV='wealthplan.prevState.v1';   // 덮어쓰기 직전 상태(한 단계 되돌리기)
-var APP_VERSION='5.1.1';
+var APP_VERSION='5.1.2';
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
 function num(v){
@@ -2528,7 +2541,8 @@ function renderSchedule(){
     }
     return '<div class="row"><div class="main">'+
       '<div class="t1">'+esc(x.label||'일정')+fundBadge(x)+'</div>'+
-      '<div class="t2">'+esc(x.dueDate?x.dueDate:'날짜 미정')+(x.memo?' · '+esc(x.memo):'')+'</div></div>'+
+      '<div class="t2">'+esc(x.dueDate?x.dueDate:'날짜 미정')+(x.memo?' · '+esc(x.memo):'')+'</div>'+
+      (fundOf(x)==='잔금'?'<div class="t2-term">· 입주지정기간 45일 이내</div>':'')+'</div>'+
       '<div class="amt">'+(x.amount>0?fmtShort(x.amount):'—')+tag+'</div>'+
       '<button class="pill '+cls+'" data-sc-toggle="'+x.id+'" title="누르면 완료/미정 전환">'+esc(x.status||'미정')+'</button>'+
       '<button class="del" data-sc-edit="'+x.id+'" aria-label="수정">✎</button>'+
